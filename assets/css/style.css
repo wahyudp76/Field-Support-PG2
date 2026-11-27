@@ -423,3 +423,15 @@ button,.btn,.tab,.ms-btn,.chip[data-f],.pager button{touch-action:manipulation;-
 /* teks keterangan di bar aksi modal: <b> tetap inline (bukan label blok huruf kapital) */
 .modal .kv.edit-bar span b{display:inline;font-size:inherit;text-transform:none;letter-spacing:0;margin:0;color:var(--g900);font-weight:700}
 .modal .kv.edit-bar span{line-height:1.5}
+
+/* konfirmasi hapus: kotak centang lebih besar & tombol nonaktif menjelaskan diri */
+.edit-form label.chk{padding:10px 12px;border:1px dashed var(--border);border-radius:9px;background:var(--panel2);cursor:pointer}
+.edit-form label.chk input{width:20px;height:20px;flex:none}
+.edit-form label.chk.flash{border-color:#b9544a;box-shadow:0 0 0 3px rgba(185,84,74,.18)}
+.btn.needs-chk[disabled]{pointer-events:none;opacity:.55}
+.edit-actions:has(.btn.needs-chk[disabled]){cursor:not-allowed}
+@media(pointer:coarse){.edit-form label.chk input{width:24px;height:24px}}
+
+/* Notifikasi (toast) tidak boleh menghalangi tombol: tembus klik; di mobile tampil di atas (bukan di area tombol form) */
+.toast{pointer-events:none}
+@media(max-width:720px){.toast{top:calc(8px + env(safe-area-inset-top));bottom:auto;left:12px;right:12px;transform:translateY(-8px)}.toast.show{transform:none}}

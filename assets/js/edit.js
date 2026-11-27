@@ -116,11 +116,27 @@
   const fmt = n => (F().fmt || (x => x))(n);
   const toast = (m, e) => (F().toast || alert)(m, e);
 
-  function open(rowIndex) {
+
+  /* Cari baris Detail Terpasang secara andal: indeks internal bisa bergeser setelah hapus/pindah + sinkron ulang,
+     jadi cocokkan juga kunci stabil (Kode Engine | Lokasi | baris sheet). Bila tidak ketemu → beri tahu, jangan diam. */
+  function findRow(D, rowIndex, key) {
+    const [ke, lok, rw] = String(key || '').split('|');
+    const byKey = key ? D.rows.find(x => String(x['Kode Engine'] || '') === ke && String(x['Lokasi'] || '') === lok) : null;
+    if (byKey) return byKey;
+    const byIdx = D.rows.find(x => x._i === rowIndex);
+    if (byIdx && (!key || (String(byIdx['Kode Engine'] || '') === ke && String(byIdx['Lokasi'] || '') === lok))) return byIdx;
+    if (!key && byIdx) return byIdx;
+    toast('Data unit sudah berubah sejak tabel dimuat (baris dihapus/dipindah). Tabel disegarkan — silakan pilih unit lagi.', true);
+    const cm = F().closeModal; if (cm) cm();
+    if (F().loadData) F().loadData(true);
+    return null;
+  }
+
+  function open(rowIndex, key) {
     ensureModal();
     const D = F().RAW && F().RAW.detail; if (!D || D.error) return toast('Data Detail Terpasang belum siap', true);
-    const r = D.rows.find(x => x._i === rowIndex); if (!r) return;
-    if (!apiUrl()) return setup(() => open(rowIndex));
+    const r = findRow(D, rowIndex, key); if (!r) return;
+    if (!apiUrl()) return setup(() => open(r._i, key));
     const wils = [...new Set(D.rows.map(x => String(x['Wil'] || '').trim()).filter(Boolean))].sort();
     const jenis = [...new Set((F().RAW.sumber && !F().RAW.sumber.error ? F().RAW.sumber.rows : []).map(x => String(x[sumberCols.jenis] || '').trim()).filter(Boolean))].sort();
     const today = new Date(), iso = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
@@ -231,7 +247,10 @@
         <div class="wide edit-msg" id="wd-msg"></div>
       </form>`;
     $('wd-back').onclick = () => open(r._i); $('wd-cancel').onclick = close;
-    $('wd-ok').onchange = () => { $('wd-save').disabled = !$('wd-ok').checked; };
+    $('wd-ok').onchange = () => { $('wd-save').disabled = !$('wd-ok').checked; $('wd-save').classList.toggle('needs-chk', !$('wd-ok').checked); if ($('wd-ok').checked) { $('wd-msg').textContent = ''; $('wd-msg').className = 'wide edit-msg'; } };
+    $('wd-save').classList.add('needs-chk');
+    // tombol dalam keadaan nonaktif tidak menerima klik → tangkap klik pada pembungkusnya dan beri petunjuk
+    $('wd-save').parentElement.addEventListener('click', e => { if (e.target === $('wd-save') || !$('wd-save').disabled) return; if (e.target.closest('#wd-back,#wd-cancel')) return; const m = $('wd-msg'); m.className = 'wide edit-msg err'; m.textContent = '⬆ Centang dulu kotak "Saya yakin ingin menghapus baris…" untuk mengaktifkan tombol ini.'; $('wd-ok').focus(); $('wd-ok').parentElement.classList.add('flash'); setTimeout(() => $('wd-ok').parentElement.classList.remove('flash'), 1200); });
     $('wdForm').onsubmit = async e => {
       e.preventDefault();
       const pin = $('wd-pin').value.trim(), msg = $('wd-msg'), btn = $('wd-save');
@@ -254,10 +273,10 @@
   }
 
   /* ---------- tukar / ganti engine atau irigator pada lokasi terpasang ---------- */
-  function swap(rowIndex) {
+  function swap(rowIndex, key) {
     ensureModal();
     const D = F().RAW && F().RAW.detail; if (!D || D.error) return toast('Data Detail Terpasang belum siap', true);
-    const r = D.rows.find(x => x._i === rowIndex); if (!r) return;
+    const r = findRow(D, rowIndex, key); if (!r) return;
     if (!apiUrl()) return setup(() => swap(rowIndex));
     const R = F().RAW, mesin = R.mesin && !R.mesin.error ? R.mesin.rows : [], irr = R.irrigator && !R.irrigator.error ? R.irrigator.rows : [];
     const up = v => String(v || '').trim().toUpperCase();

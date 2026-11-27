@@ -567,7 +567,7 @@
     const r = RAW[k].rows.find(x => x._i === i); if (!r) return;
     const title = r['Kode Unit'] || r['KODE UNIT'] || r['Kode Engine'] || r['Kode Baru'] || (r['LOKASI'] ? 'Pompa Sumur ' + r['LOKASI'] + (r['Kode Sumur'] ? ' · ' + r['Kode Sumur'] : '') : '') || CONFIG[k].title;
     $('modalTitle').textContent = CONFIG[k].icon + ' ' + title;
-    const editBar = k === 'detail' && window.FSEdit ? `<div class="kv edit-bar"><span>Pindahkan unit ini ke lokasi lain — perubahan langsung ditulis ke sheet <b>Detail Terpasang</b> (butuh PIN).</span><button class="btn btn-outline" type="button" onclick="FSEdit.swap(${r._i})" title="Tukar engine/irigator dengan lokasi lain, atau ganti dengan unit standby">🔁 Tukar Unit</button><button class="btn btn-primary" type="button" onclick="FSEdit.open(${r._i})">✏️ Pindah Unit</button></div>` : '';
+    const editBar = k === 'detail' && window.FSEdit ? `<div class="kv edit-bar"><span>Pindahkan unit ini ke lokasi lain — perubahan langsung ditulis ke sheet <b>Detail Terpasang</b> (butuh PIN).</span><button class="btn btn-outline" type="button" onclick="FSEdit.swap(${r._i}, this.dataset.k)" data-k="${esc(String(r['Kode Engine'] || '') + '|' + String(r['Lokasi'] || '') + '|' + (r._row || r._i + 2))}" title="Tukar engine/irigator dengan lokasi lain, atau ganti dengan unit standby">🔁 Tukar Unit</button><button class="btn btn-primary" type="button" onclick="FSEdit.open(${r._i}, this.dataset.k)" data-k="${esc(String(r['Kode Engine'] || '') + '|' + String(r['Lokasi'] || '') + '|' + (r._row || r._i + 2))}">✏️ Pindah Unit</button></div>` : '';
     const pumpBar = k === 'sumber' && window.FSEdit && /deep|sumur|bor/i.test(r['Jenis Sumber Air'] || '') ? `<div class="kv edit-bar"><span>Pompa: <b>${esc(r['Pompa'] || 'belum diisi')}</b> — pindahkan pompa ke sumur lain atau ubah kondisinya; ditulis ke kolom <b>Pompa</b> sheet <b>Sumber Air</b> (butuh PIN).</span><button class="btn btn-primary" type="button" onclick="FSEdit.pump('${esc(String(r['Kode Baru'] || '')).replace(/'/g, '')}')">🔄 Pindah Pompa Sumur</button></div>` : '';
     $('modalBody').innerHTML = editBar + pumpBar + RAW[k].headers.map(h => { const fl = r._flag && r._flag[h]; return `<div class="kv" ${fl ? 'style="outline:1px solid #f59e0b"' : ''}><b>${esc(h)}${fl ? ' ⚠️' : ''}</b>${cell(k, h, r[h], r)}${fl ? `<div style="font-size:11px;color:#f59e0b;margin-top:4px">${esc(fl.reason)}<br>${esc(fl.suggest)}</div>` : ''}</div>`; }).join('');
     $('modal').classList.add('show');
@@ -1293,7 +1293,7 @@
   window.addEventListener('appinstalled', () => { toast('Aplikasi berhasil dipasang ✔'); const b = $('installBtn'); if (b) b.style.display = 'none'; });
 
   /* ---------- jembatan untuk modul edit (edit.js) ---------- */
-  window.__FS = { RAW, loadData, toast, esc, fmt, sumurInfo, showDetail, switchTab,
+  window.__FS = { RAW, loadData, toast, esc, fmt, sumurInfo, showDetail, switchTab, closeModal: () => window.closeModal && window.closeModal(),
     refreshRow: (k, r) => { r._s = RAW[k].headers.map(h => r[h]).join(' \u0001 ').toLowerCase(); dirty[k] = true; closeModal(); renderView(k); },
     removeRow: (k, r) => { RAW[k].rows = RAW[k].rows.filter(x => x !== r); dirty[k] = true; closeModal(); renderView(k); $('badge-' + k).textContent = fmt(RAW[k].rows.length); } };
 
