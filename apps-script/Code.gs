@@ -31,6 +31,8 @@ var SHEET_LOG = 'Log Perpindahan';      // dibuat otomatis bila belum ada
 var SHEET_MESIN = 'Mesin', SHEET_IRR = 'Irrigator';
 var SHEET_SUMBER = 'Sumber Air', SHEET_LOG_POMPA = 'Log Pompa Sumur', SHEET_POMPA_SUMUR = 'Pompa Sumur', SHEET_POMPA_ARSIP = 'Pompa Sumur (Arsip)'; // kolom "Pompa" di sheet Sumber Air
 var SHEET_LOG_REPAIR = 'Log Perbaikan Format'; // log tombol "Perbaikan format" (dibuat otomatis)
+var SHEET_TREND = 'Trend Terpasang';      // tb_trend: riwayat jumlah unit terpasang per hari (dibuat otomatis bila belum ada)
+var TREND_WIL_FIXED = ['AW08', 'AW09', 'AW10', 'AW11', 'AW12', 'AW13', 'AW14', 'AW15', 'BANANA', 'GUAVA'];
 var MAX_HISTORY = 400;                  // panjang maksimal kolom Keterangan
 
 function doGet(e) {
@@ -39,9 +41,15 @@ function doGet(e) {
     var info = {};
     try { var ss = SpreadsheetApp.getActiveSpreadsheet() || SpreadsheetApp.openById(SPREADSHEET_ID); info.spreadsheet = ss.getName(); info.sheetDetail = !!ss.getSheetByName(SHEET_DETAIL); } catch (err) { info.spreadsheetError = String(err); }
     info.pinSet = !!PropertiesService.getScriptProperties().getProperty('PIN');
-    return out_({ ok: true, app: 'FS PG2 writer', version: 16, time: new Date().toISOString(), info: info });
+    return out_({ ok: true, app: 'FS PG2 writer', version: 17, time: new Date().toISOString(), info: info });
   }
-  return out_({ ok: false, error: 'Gunakan POST (action: move | withdraw | install | swap | pump) atau ?action=ping' });
+  if (p.action === 'snapshot') {
+    // dipanggil dashboard saat halaman dibuka / tombol Sync: catat jumlah unit terpasang HARI INI ke sheet Trend Terpasang
+    // (tanpa PIN: hanya menulis angka ringkasan, 1 baris per tanggal — baris hari yang sama diperbarui, bukan ditambah)
+    try { return out_(snapshotTrend_(null, 'Dashboard (' + (p.src || 'sync') + ')')); }
+    catch (err) { return out_({ ok: false, error: String(err && err.message || err) }); }
+  }
+  return out_({ ok: false, error: 'Gunakan POST (action: move | withdraw | install | swap | pump) atau ?action=ping | ?action=snapshot' });
 }
 
 function doPost(e) {
@@ -168,6 +176,7 @@ function withdraw_(b) {
 
     log_(ss, [new Date(), b.user || '', row, eng, irr, old[cLok - 1], old[cWil - 1], old[cKA - 1], 'TARIK KE BENGKEL', '', '', '', String(b.keterangan || '') + (upd.mesin ? ' | Mesin → ' + upd.mesin : '') + (upd.irrigator ? ' | Irrigator → ' + upd.irrigator : '')]);
     SpreadsheetApp.flush();
+    try { snapshotTrend_(ss, 'Dashboard (tarik ke bengkel)'); } catch (e1) {}
     return out_({ ok: true, row: row, deleted: true, status: upd, noFixed: noFix });
   } catch (err) {
     return out_({ ok: false, error: String(err && err.message || err) });
@@ -279,6 +288,7 @@ function install_(b) {
     headers.forEach(function (h2, k) { if (h2) rowObj[h2] = out[k]; });
     log_(ss, [new Date(), b.user || '', row, eng, irr, 'PASANG BARU', '', '', lokasi, wil, rowObj['Kode Air'] || '', rowObj['Sumber Air'] || '',
       String(m.keterangan || '') + (upd.mesin ? ' | Mesin → ' + upd.mesin : '') + (upd.irrigator ? ' | Irrigator → ' + upd.irrigator : '')]);
+    try { snapshotTrend_(ss, 'Dashboard (pasang unit)'); } catch (e1) {}
     return out_({ ok: true, row: row, placed: placed, afterRow: ref, rowData: rowObj, modes: modes, status: upd, noFixed: noFix });
   } catch (err) {
     return out_({ ok: false, error: String(err && err.message || err) });
@@ -720,5 +730,101 @@ function repairCells_(b) {
     return out_({ ok: true, fixed: fixed, skipped: skipped });
   } catch (err) {
     return out_({ ok: false, error: String(err && err.message || err) });
+  } finally { lock.releaseLock(); }
+}
+
+
+/* =====================================================================
+ *  TREND JUMLAH UNIT TERPASANG  (sheet "Trend Terpasang" / tb_trend)
+ *  Satu baris per tanggal: Tanggal | Total | AW08-AW15 | AW08 … GUAVA | Sumber | Waktu Catat
+ *  - Total      = jumlah baris Detail Terpasang yang kolom Lokasi-nya terisi
+ *  - AW08-AW15  = baris dengan Wil AW08 s.d. AW15 (filter bawaan tab Detail)
+ *  - kolom Wil baru yang belum ada header-nya ditambahkan otomatis di depan kolom "Sumber"
+ *  Pengisian:
+ *   (a) otomatis tiap hari lewat trigger waktu  → jalankan setupTrendTrigger() SEKALI dari editor Apps Script
+ *   (b) saat dashboard dibuka / tombol Sync      → GET <URL>?action=snapshot
+ *   (c) setelah Pasang Unit / Tarik ke Bengkel   → otomatis
+ *  Baris tanggal yang sama hanya DIPERBARUI, sehingga aman dipanggil berkali-kali dalam sehari.
+ * ===================================================================== */
+function dailyTrendSnapshot() { snapshotTrend_(null, 'Trigger harian'); }
+
+function setupTrendTrigger() {
+  // hapus trigger lama fungsi ini (agar tidak dobel), lalu pasang trigger harian pukul 23:00 waktu spreadsheet
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'dailyTrendSnapshot') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('dailyTrendSnapshot').timeBased().everyDays(1).atHour(23).create();
+  snapshotTrend_(null, 'Setup trigger');
+  Logger.log('Trigger harian dailyTrendSnapshot terpasang (±23:00) dan snapshot hari ini dicatat.');
+}
+
+function countTerpasang_(ss) {
+  var sh = ss.getSheetByName(SHEET_DETAIL);
+  if (!sh) throw new Error('Sheet "' + SHEET_DETAIL + '" tidak ditemukan');
+  var lastRow = sh.getLastRow(), lastCol = sh.getLastColumn();
+  var headers = sh.getRange(1, 1, 1, lastCol).getDisplayValues()[0].map(function (h) { return String(h).trim(); });
+  var cLok = headers.indexOf('Lokasi'), cWil = headers.indexOf('Wil');
+  if (cLok < 0) throw new Error('Kolom "Lokasi" tidak ada di ' + SHEET_DETAIL);
+  var res = { total: 0, aw: 0, wil: {} };
+  if (lastRow < 2) return res;
+  var vals = sh.getRange(2, 1, lastRow - 1, lastCol).getDisplayValues();
+  vals.forEach(function (r) {
+    if (!String(r[cLok] || '').trim()) return;
+    res.total++;
+    var w = cWil >= 0 ? String(r[cWil] || '').trim().toUpperCase() : '';
+    if (w) res.wil[w] = (res.wil[w] || 0) + 1;
+    if (/^AW(0[89]|1[0-5])$/.test(w)) res.aw++;
+  });
+  return res;
+}
+
+function snapshotTrend_(ss, source) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) return { ok: false, error: 'Sheet sedang dipakai proses lain, coba lagi' };
+  try {
+    ss = ss || SpreadsheetApp.getActiveSpreadsheet() || SpreadsheetApp.openById(SPREADSHEET_ID);
+    var c = countTerpasang_(ss);
+    var sh = ss.getSheetByName(SHEET_TREND);
+    if (!sh) {
+      sh = ss.insertSheet(SHEET_TREND);
+      sh.appendRow(['Tanggal', 'Total', 'AW08-AW15'].concat(TREND_WIL_FIXED).concat(['Sumber', 'Waktu Catat']));
+      sh.setFrozenRows(1); sh.getRange(1, 1, 1, sh.getLastColumn()).setFontWeight('bold');
+    }
+    var headers = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getDisplayValues()[0].map(function (h) { return String(h).trim(); });
+    var col = function (name) { return headers.indexOf(name) + 1; };
+    // kolom Wil baru (belum ada header) → sisipkan sebelum "Sumber"
+    Object.keys(c.wil).sort().forEach(function (w) {
+      if (col(w)) return;
+      var at = col('Sumber') || headers.length + 1;
+      sh.insertColumnBefore(at); sh.getRange(1, at).setValue(w).setFontWeight('bold');
+      headers.splice(at - 1, 0, w);
+    });
+    var cT = col('Tanggal'), cTot = col('Total'), cAw = col('AW08-AW15'), cSrc = col('Sumber'), cAt = col('Waktu Catat');
+    if (!cT || !cTot) throw new Error('Header "Tanggal"/"Total" tidak ditemukan di sheet ' + SHEET_TREND);
+    var tz = ss.getSpreadsheetTimeZone() || 'Asia/Jakarta', now = new Date();
+    var todayKey = Utilities.formatDate(now, tz, 'yyyy-MM-dd');
+    // cari baris tanggal hari ini (dibandingkan sebagai yyyy-MM-dd, apa pun format tampilannya)
+    var lastRow = sh.getLastRow(), row = 0;
+    if (lastRow >= 2) {
+      var dates = sh.getRange(2, cT, lastRow - 1, 1).getValues();
+      for (var i = dates.length - 1; i >= 0; i--) {
+        var v = dates[i][0], k = '';
+        if (v instanceof Date) k = Utilities.formatDate(v, tz, 'yyyy-MM-dd');
+        else if (v) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v)); k = m ? m[0] : ''; }
+        if (k === todayKey) { row = i + 2; break; }
+      }
+    }
+    var prev = null;
+    if (!row) { row = lastRow + 1; if (lastRow >= 2) prev = sh.getRange(lastRow, cTot).getValue(); }
+    else prev = sh.getRange(row, cTot).getValue();
+    var line = new Array(headers.length).fill('');
+    var day = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    line[cT - 1] = day; line[cTot - 1] = c.total; if (cAw) line[cAw - 1] = c.aw;
+    headers.forEach(function (h, j) { if (h && c.wil.hasOwnProperty(h)) line[j] = c.wil[h]; else if (h && j >= 3 && h !== 'Sumber' && h !== 'Waktu Catat' && h !== 'AW08-AW15' && /^[A-Z0-9]+$/.test(h)) line[j] = 0; });
+    if (cSrc) line[cSrc - 1] = String(source || '');
+    if (cAt) line[cAt - 1] = now;
+    sh.getRange(row, 1, 1, headers.length).setValues([line]);
+    sh.getRange(row, cT).setNumberFormat('yyyy-mm-dd'); if (cAt) sh.getRange(row, cAt).setNumberFormat('yyyy-mm-dd hh:mm:ss');
+    SpreadsheetApp.flush();
+    var changed = prev === null || prev === '' || Number(prev) !== c.total;
+    return { ok: true, date: todayKey, row: row, total: c.total, aw: c.aw, wil: c.wil, changed: changed };
   } finally { lock.releaseLock(); }
 }

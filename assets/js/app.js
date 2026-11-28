@@ -260,8 +260,10 @@
     if (loading) return; loading = true;
     const btn = $('refreshBtn'); btn.disabled = true; $('syncInfo').textContent = window.__fromCache ? $('syncInfo').textContent : 'Sinkron…'; $('syncDot').className = 'dot'; window.__fromCache = false;
     try {
+      const snap = snapshotTrend();
       const d = await DataLayer.fetchAll();
       onData(d);
+      snap.then(j => { if (j && j.ok && (j.changed || !(RAW.trend && RAW.trend.rows.length))) return DataLayer.fetchSheet('trend').then(t => { if (t && !t.error) { t.stale = false; RAW.trend = t; renderTrendAll(); } }); }).catch(() => {});
       if (!onData.failed) { saveCache(d); lastSyncAt = Date.now(); }
       if (manual && !onData.failed) toast('Data berhasil disinkronkan ✔');
       if (!APP_CONFIG.autoRefreshMs && !onData.failed) { const b = $('refreshBtn'); if (b) b.title = 'Sinkron manual — tidak ada sinkron otomatis. Terakhir: ' + new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }); }
@@ -277,7 +279,7 @@
   function onData(d) {
     const errs = [], kept = [];
     // sheet pendamping tanpa tab sendiri (tb_aktwilayah) — diproses lebih dulu agar tersedia saat tab Unit Pendukung dibangun
-    ['aktwil'].forEach(k => {
+    ['aktwil', 'trend'].forEach(k => {
       const s = d.sheets[k]; if (!s) return;
       if (s.error) { if (!(RAW[k] && RAW[k].rows.length)) { RAW[k] = s; errs.push(s.name + ' (' + k + '): ' + s.error); } else RAW[k].stale = true; return; }
       s.stale = false; RAW[k] = s;
@@ -350,6 +352,7 @@
       </div>
       <div class="active-filters" id="${k}-af"></div>
       ${k === 'sumur' ? '<div class="card sumur-resume" id="sumur-resume"></div>' : ''}
+      ${k === 'detail' ? trendCardHTML('detail') : ''}
       <div class="charts">${cfg.charts.map(c => `<div class="card"><h3>${esc(c.title)}</h3><div class="chart-box"><canvas id="${k}-${c.id}"></canvas></div></div>`).join('')}</div>
       <div class="tbl-head">
         <h3>${cfg.icon} ${esc(cfg.title)}</h3>
@@ -466,6 +469,7 @@
     $(k + '-kpis').innerHTML = cfg.kpis.map(x => `<div class="kpi" style="--c:${mono(x.c)}"><div class="icon">${x.icon}</div><div class="val">${x.fn(rows)}</div><div class="lbl">${x.label}</div>${x.sub && x.sub(rows) ? `<div class="sub">${esc(x.sub(rows))}</div>` : ''}</div>`).join('');
 
     if (k === 'sumur') renderSumurResume(rows);
+    if (k === 'detail') renderTrend('detail');
     // chip filter aktif
     const af = [];
     Object.entries(s.filters).forEach(([f, set]) => set && set.size && (set.size <= 3
@@ -672,6 +676,199 @@
     chart._t = type; charts[id] = chart;
   }
 
+  /* ---------- trend jumlah unit terpasang (sheet "Trend Terpasang" / tb_trend; 1 baris per tanggal) ---------- */
+  const TR = { group: 'day', scope: 'AW08-AW15' }; // dibagi Overview & Detail agar pilihan konsisten
+  function trendCardHTML(pfx) {
+    return `<div class="card ov-timeline trend-card" id="${pfx}-tr-card">
+        <h3>Trend Jumlah Unit Terpasang <span class="blank-note">sheet Trend Terpasang · tb_trend</span>
+          <span class="tr-ctl"><select class="tr-scope" id="${pfx}-tr-scope" title="Cakupan wilayah"></select>
+          <span class="seg tr-seg" id="${pfx}-tr-seg" role="tablist"><button type="button" data-g="day">Harian</button><button type="button" data-g="month">Bulanan</button></span></span>
+        </h3>
+        <div class="ov-tl-kpis" id="${pfx}-tr-kpis"></div>
+        <div class="chart-box tl"><canvas id="${pfx}-tr-c"></canvas></div>
+        <div class="ov-tl-foot" id="${pfx}-tr-foot"></div>
+      </div>`;
+  }
+  function trendSnapshotUrl() { const u = ((localStorage.getItem('fs_write_url') || (APP_CONFIG.writeApi && APP_CONFIG.writeApi.url) || '')).trim(); return u ? u + (u.includes('?') ? '&' : '?') + 'action=snapshot&src=' + encodeURIComponent(window.__fromCache ? 'buka' : 'sync') : ''; }
+  // catat jumlah unit terpasang hari ini ke sheet Trend Terpasang (Apps Script; tanpa PIN, 1 baris per tanggal). Gagal → diabaikan (data lain tetap tampil)
+  async function snapshotTrend() {
+    const u = trendSnapshotUrl(); if (!u || !navigator.onLine) return null;
+    try { const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 12000); const r = await fetch(u, { redirect: 'follow', signal: ctrl.signal, cache: 'no-store' }); clearTimeout(t); return await r.json(); }
+    catch (e) { console.warn('[trend] snapshot gagal:', e.message); return null; }
+  }
+  function trendSeries() {
+    const T = RAW.trend; if (!T || T.error || !T.rows.length) return { pts: [], scopes: [] };
+    const H = T.headers, hT = altKey(H, 'Tanggal') || 'Tanggal';
+    const skip = new Set([hT, 'Sumber', 'Waktu Catat'].map(x => x.toLowerCase()));
+    const scopes = H.filter(h => !skip.has(String(h).toLowerCase()));
+    const byDay = new Map();
+    T.rows.forEach(r => { const d = tlParseDate(r[hT]); if (!d) return; const k = tlKey(d, 'day'); byDay.set(k, { d, r }); }); // baris terakhir per tanggal menang
+    const pts = [...byDay.values()].sort((a, b) => a.d - b.d);
+    return { pts, scopes };
+  }
+  function renderTrend(pfx) {
+    const card = $(pfx + '-tr-card'); if (!card) return;
+    const { pts, scopes } = trendSeries();
+    const sel = $(pfx + '-tr-scope');
+    if (sel) {
+      const want = scopes.length ? scopes : ['Total', 'AW08-AW15'];
+      const label = h => h === 'Total' ? 'Semua wilayah (Total)' : h === 'AW08-AW15' ? 'AW08–AW15' : 'Wil ' + h;
+      const cur = want.includes(TR.scope) ? TR.scope : (want.includes('AW08-AW15') ? 'AW08-AW15' : want[0]);
+      if (sel.dataset.sig !== want.join('|')) { sel.innerHTML = want.map(h => `<option value="${esc(h)}">${esc(label(h))}</option>`).join(''); sel.dataset.sig = want.join('|'); }
+      sel.value = cur; TR.scope = cur;
+      card.querySelectorAll('.tr-seg button').forEach(b => b.classList.toggle('on', b.dataset.g === TR.group));
+    }
+    const num = v => { const n = parseFloat(String(v ?? '').replace(/\./g, '').replace(',', '.')); return isFinite(n) ? n : null; };
+    const vals = pts.map(p => ({ d: p.d, v: num(p.r[TR.scope]), src: p.r['Sumber'] || '' })).filter(x => x.v !== null);
+    const ctx = $(pfx + '-tr-c'), cid = pfx + '-tr-c'; if (!ctx || typeof Chart === 'undefined') return;
+    let ph = ctx.parentElement.querySelector('.empty');
+    const T = RAW.trend;
+    if (!vals.length) {
+      if (charts[cid]) { try { charts[cid].destroy(); } catch (e) {} delete charts[cid]; }
+      if (!ph) { ph = document.createElement('div'); ph.className = 'empty chart-empty'; ctx.parentElement.appendChild(ph); }
+      ph.innerHTML = T && T.error ? 'Sheet "Trend Terpasang" belum bisa dibaca: ' + esc(T.error) : 'Belum ada catatan harian.<br><small>Baris pertama terisi otomatis saat Code.gs v17 aktif (snapshot saat Sync / trigger harian 23:00).</small>';
+      ctx.hidden = true; $(pfx + '-tr-kpis').innerHTML = ''; $(pfx + '-tr-foot').innerHTML = ''; return;
+    }
+    if (ph) ph.remove(); ctx.hidden = false;
+    // KPI: terkini, perubahan vs catatan sebelumnya, tertinggi, terendah (dalam cakupan terpilih)
+    const last = vals[vals.length - 1], prev = vals.length > 1 ? vals[vals.length - 2] : null;
+    const mx = vals.reduce((a, b) => b.v >= a.v ? b : a, vals[0]), mn = vals.reduce((a, b) => b.v <= a.v ? b : a, vals[0]);
+    const delta = prev ? last.v - prev.v : 0, dl = tlLabel(tlKey(last.d, 'day'), 'day');
+    const first = vals[0], since30 = vals.filter(x => (last.d - x.d) / 86400000 <= 30)[0];
+    $(pfx + '-tr-kpis').innerHTML = [
+      { v: fmt(last.v), l: 'Terpasang terkini', s: dl + (last.src ? ' · ' + esc(last.src) : '') },
+      { v: (delta > 0 ? '+' : '') + fmt(delta), l: 'vs catatan sebelumnya', s: prev ? tlLabel(tlKey(prev.d, 'day'), 'day') + ' → ' + dl : 'baru 1 catatan', cls: delta > 0 ? 'up' : delta < 0 ? 'down' : '' },
+      { v: fmt(mx.v), l: 'Puncak', s: tlLabel(tlKey(mx.d, 'day'), 'day') },
+      { v: fmt(mn.v), l: 'Terendah', s: tlLabel(tlKey(mn.d, 'day'), 'day') },
+      { v: (since30 && last.v - since30.v > 0 ? '+' : '') + fmt(since30 ? last.v - since30.v : 0), l: 'Perubahan 30 hari', s: since30 ? 'sejak ' + tlLabel(tlKey(since30.d, 'day'), 'day') : '—', cls: since30 && last.v - since30.v > 0 ? 'up' : since30 && last.v - since30.v < 0 ? 'down' : '' },
+    ].map(x => `<div class="${x.cls || ''}"><b>${x.v}</b><span>${x.l}</span><small>${x.s}</small></div>`).join('');
+    let labels = [], data = [], extra = [], type = 'line';
+    if (TR.group === 'month') {
+      type = 'bar';
+      const m = new Map();
+      vals.forEach(x => { const k = tlKey(x.d, 'month'); if (!m.has(k)) m.set(k, []); m.get(k).push(x); });
+      [...m.keys()].sort().forEach(k => { const a = m.get(k), s = a.reduce((t, x) => t + x.v, 0); labels.push(tlLabel(k, 'month')); data.push(Math.round(s / a.length * 10) / 10); extra.push({ n: a.length, min: Math.min(...a.map(x => x.v)), max: Math.max(...a.map(x => x.v)), end: a[a.length - 1].v }); });
+    } else {
+      const maxN = 180, shown = vals.slice(-maxN);
+      labels = shown.map(x => tlLabel(tlKey(x.d, 'day'), 'day')); data = shown.map(x => x.v); extra = shown.map(x => ({ src: x.src }));
+    }
+    const tc = themeColors(), ex = charts[cid];
+    if (ex && ex.canvas === ctx && ctx.isConnected && ex._t === 'trend-' + type) { ex.data.labels = labels; ex.data.datasets[0].data = data; ex._extra = extra; ex.data.datasets[0].label = (TR.group === 'month' ? 'Rata-rata terpasang · ' : 'Unit terpasang · ') + TR.scope; ex.update(); }
+    else {
+      if (ex) { try { ex.destroy(); } catch (e) {} }
+      const ch = new Chart(ctx, {
+        type,
+        data: { labels, datasets: [{ label: (TR.group === 'month' ? 'Rata-rata terpasang · ' : 'Unit terpasang · ') + TR.scope, data, borderColor: '#5f9f78', backgroundColor: type === 'bar' ? '#8fbf9f' : 'rgba(95,159,120,.14)', hoverBackgroundColor: '#5f9f78', fill: type === 'line', tension: .25, stepped: false, pointRadius: data.length > 60 ? 0 : 3, pointHoverRadius: 5, borderWidth: 2.2, borderRadius: 6, borderSkipped: false, maxBarThickness: 40 }] },
+        options: {
+          responsive: true, maintainAspectRatio: false, locale: 'id-ID', animation: { duration: 450 }, interaction: { intersect: false, mode: 'index' },
+          plugins: {
+            legend: { display: true, position: 'top', align: 'end', labels: { color: tc.text, boxWidth: 10, boxHeight: 10, usePointStyle: true, pointStyle: 'circle', padding: 12, font: { size: 11, weight: '600' } } },
+            tooltip: { backgroundColor: 'rgba(15,23,42,.92)', padding: 10, cornerRadius: 10, titleFont: { weight: '700' },
+              callbacks: { label: c => ' ' + c.dataset.label + ': ' + fmt(c.parsed.y, TR.group === 'month' ? 1 : 0) + ' unit',
+                afterBody: items => { const e = (charts[cid] || {})._extra?.[items[0].dataIndex]; if (!e) return []; return TR.group === 'month' ? ['', e.n + ' catatan · terendah ' + fmt(e.min) + ' · tertinggi ' + fmt(e.max) + ' · akhir bulan ' + fmt(e.end)] : (e.src ? ['', 'Sumber: ' + e.src] : []); } } }
+          },
+          scales: {
+            x: { ticks: { color: tc.text, maxRotation: 45, autoSkip: true, maxTicksLimit: 16, font: { size: 11 } }, grid: { display: false }, border: { display: false } },
+            y: { beginAtZero: true, title: { display: true, text: 'Unit terpasang', color: tc.text, font: { size: 11 } }, ticks: { color: tc.text, precision: 0, font: { size: 11 } }, grid: { color: tc.grid }, border: { display: false } }
+          }
+        }
+      });
+      ch._t = 'trend-' + type; ch._extra = extra; charts[cid] = ch;
+    }
+    const nDays = Math.round((last.d - first.d) / 86400000) + 1;
+    $(pfx + '-tr-foot').innerHTML = `<b>${fmt(vals.length)}</b> catatan harian · rentang <b>${tlLabel(tlKey(first.d, 'day'), 'day')}</b> – <b>${dl}</b> (${fmt(nDays)} hari)` +
+      (TR.group === 'month' ? ' · nilai bulanan = rata-rata catatan harian (arahkan kursor untuk terendah/tertinggi/akhir bulan)' : (vals.length > 180 ? ' · menampilkan 180 catatan terakhir' : '')) +
+      ' · pencatatan otomatis: trigger harian 23:00, saat Sync, serta setelah Pasang Unit / Tarik ke Bengkel.';
+  }
+  function renderTrendAll() { renderTrend('ov'); renderTrend('detail'); }
+  document.addEventListener('click', e => { const b = e.target.closest('.tr-seg button'); if (!b) return; TR.group = b.dataset.g; renderTrendAll(); });
+  document.addEventListener('change', e => { const sel = e.target.closest('.tr-scope'); if (!sel) return; TR.scope = sel.value; renderTrendAll(); });
+
+  /* ---------- overview: pemasangan engine per tanggal (kolom Tanggal sheet Detail Terpasang) ---------- */
+  let tlGroup = 'day';
+  const MONTHS_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  function tlParseDate(v) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || '').trim()); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; }
+  function tlKey(d, g) {
+    if (g === 'month') return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+    if (g === 'week') { const x = new Date(d); const day = (x.getDay() + 6) % 7; x.setDate(x.getDate() - day); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); }
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+  function tlLabel(k, g) {
+    const [y, m, dd] = k.split('-').map(Number);
+    if (g === 'month') return MONTHS_ID[m - 1] + ' ' + y;
+    if (g === 'week') return 'Mg ' + dd + ' ' + MONTHS_ID[m - 1] + (g === 'week' && m === 1 && dd <= 7 ? ' ' + y : '');
+    return dd + ' ' + MONTHS_ID[m - 1] + (y !== new Date().getFullYear() ? ' ' + String(y).slice(2) : '');
+  }
+  function renderTimeline() {
+    const card = $('ov-tl-card'); if (!card) return;
+    const D = RAW.detail; const rows = D && !D.error ? D.rows : [];
+    const hT = altKey(D?.headers || [], 'Tanggal') || 'Tanggal', hE = altKey(D?.headers || [], 'Kode Engine') || 'Kode Engine', hL = altKey(D?.headers || [], 'Lokasi') || 'Lokasi', hW = altKey(D?.headers || [], 'Wil') || 'Wil';
+    const dated = rows.map(r => ({ r, d: tlParseDate(r[hT]) })).filter(x => x.d).sort((a, b) => a.d - b.d);
+    const noDate = rows.length - dated.length;
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const dayMs = 86400000, ago = n => dated.filter(x => (today - x.d) / dayMs <= n && x.d <= today).length;
+    const last = dated[dated.length - 1], lastDay = last ? dated.filter(x => +x.d === +last.d) : [];
+    $('ov-tl-kpis').innerHTML = [
+      { v: fmt(dated.length), l: 'Engine terpasang (ada tanggal)', s: noDate ? noDate + ' baris tanpa tanggal' : 'semua baris bertanggal' },
+      { v: fmt(ago(7)), l: 'Pemasangan 7 hari terakhir', s: 'sejak ' + tlLabel(tlKey(new Date(today - 6 * dayMs), 'day'), 'day') },
+      { v: fmt(ago(30)), l: 'Pemasangan 30 hari terakhir', s: fmt(ago(90)) + ' dalam 90 hari' },
+      { v: last ? tlLabel(tlKey(last.d, 'day'), 'day') : '—', l: 'Pemasangan terakhir', s: last ? lastDay.length + ' unit · ' + lastDay.slice(0, 3).map(x => esc(x.r[hE] || x.r[hL] || '')).join(', ') + (lastDay.length > 3 ? ' …' : '') : 'belum ada tanggal' },
+    ].map(x => `<div><b>${x.v}</b><span>${x.l}</span><small>${x.s}</small></div>`).join('');
+    // agregasi per periode + kumulatif (timeline kontinu agar hari/minggu/bulan tanpa pemasangan tetap terlihat 0)
+    const per = new Map(); dated.forEach(x => { const k = tlKey(x.d, tlGroup); per.set(k, (per.get(k) || 0) + 1); });
+    const keys = [];
+    if (dated.length) {
+      let c = new Date(dated[0].d); const end = today > last.d ? today : last.d;
+      if (tlGroup === 'month') c.setDate(1); if (tlGroup === 'week') c.setDate(c.getDate() - (c.getDay() + 6) % 7);
+      let guard = 0;
+      while (c <= end && guard++ < 2000) { keys.push(tlKey(c, tlGroup)); if (tlGroup === 'month') c.setMonth(c.getMonth() + 1); else c.setDate(c.getDate() + (tlGroup === 'week' ? 7 : 1)); }
+    }
+    // batasi panjang sumbu agar tetap terbaca: harian 120 titik terakhir, mingguan 78, bulanan 36
+    const maxN = tlGroup === 'day' ? 120 : tlGroup === 'week' ? 78 : 36;
+    const shown = keys.slice(-maxN), hidden = keys.length - shown.length;
+    let cum = 0; keys.slice(0, hidden).forEach(k => { cum += per.get(k) || 0; });
+    const bars = [], line = [];
+    shown.forEach(k => { const n = per.get(k) || 0; cum += n; bars.push(n); line.push(cum); });
+    const labels = shown.map(k => tlLabel(k, tlGroup));
+    const detailOf = k => dated.filter(x => tlKey(x.d, tlGroup) === k).map(x => (x.r[hE] || '?') + '@' + (x.r[hL] || '?') + (x.r[hW] ? ' (' + x.r[hW] + ')' : ''));
+    const ctx = $('ov-c5'); if (!ctx || typeof Chart === 'undefined') return;
+    const tc = themeColors();
+    let ph = ctx.parentElement.querySelector('.empty');
+    if (!shown.length) { if (charts['ov-c5']) { try { charts['ov-c5'].destroy(); } catch (e) {} delete charts['ov-c5']; } if (!ph) { ph = document.createElement('div'); ph.className = 'empty chart-empty'; ctx.parentElement.appendChild(ph); } ph.textContent = 'Belum ada tanggal pemasangan yang valid'; ctx.hidden = true; $('ov-tl-foot').textContent = ''; return; }
+    if (ph) ph.remove(); ctx.hidden = false;
+    const ex = charts['ov-c5'];
+    if (ex && ex.canvas === ctx && ctx.isConnected) { ex.data.labels = labels; ex.data.datasets[0].data = bars; ex.data.datasets[1].data = line; ex._keys = shown; ex.update(); }
+    else {
+      if (ex) { try { ex.destroy(); } catch (e) {} }
+      const ch = new Chart(ctx, {
+        type: 'bar',
+        data: { labels, datasets: [
+          { type: 'bar', label: 'Pemasangan', data: bars, backgroundColor: '#6b94c2', hoverBackgroundColor: '#4f6f8f', borderRadius: 6, borderSkipped: false, maxBarThickness: 34, yAxisID: 'y', order: 2 },
+          { type: 'line', label: 'Kumulatif terpasang', data: line, borderColor: '#5f9f78', backgroundColor: 'rgba(95,159,120,.12)', fill: true, tension: .3, pointRadius: 2, pointHoverRadius: 5, borderWidth: 2.2, yAxisID: 'y2', order: 1 },
+        ] },
+        options: {
+          responsive: true, maintainAspectRatio: false, locale: 'id-ID', animation: { duration: 500 },
+          interaction: { intersect: false, mode: 'index' },
+          plugins: {
+            legend: { display: true, position: 'top', align: 'end', labels: { color: tc.text, boxWidth: 10, boxHeight: 10, usePointStyle: true, pointStyle: 'circle', padding: 12, font: { size: 11, weight: '600' } } },
+            tooltip: { backgroundColor: 'rgba(15,23,42,.92)', padding: 10, cornerRadius: 10, titleFont: { weight: '700' }, displayColors: true,
+              callbacks: { label: c => ' ' + c.dataset.label + ': ' + fmt(c.parsed.y) + ' unit',
+                afterBody: items => { const k = (charts['ov-c5'] || {})._keys?.[items[0].dataIndex]; const ls = k ? detailOf(k) : []; return ls.length ? ['', ...ls.slice(0, 8), ls.length > 8 ? '… +' + (ls.length - 8) + ' lagi' : ''].filter(x => x !== '') : []; } } }
+          },
+          scales: {
+            x: { ticks: { color: tc.text, maxRotation: 45, autoSkip: true, maxTicksLimit: 18, font: { size: 11 } }, grid: { display: false }, border: { display: false } },
+            y: { beginAtZero: true, position: 'left', title: { display: true, text: 'Pemasangan', color: tc.text, font: { size: 11 } }, ticks: { color: tc.text, precision: 0, font: { size: 11 } }, grid: { color: tc.grid }, border: { display: false } },
+            y2: { beginAtZero: true, position: 'right', title: { display: true, text: 'Kumulatif', color: tc.text, font: { size: 11 } }, ticks: { color: tc.text, precision: 0, font: { size: 11 } }, grid: { drawOnChartArea: false }, border: { display: false } }
+          }
+        }
+      });
+      ch._t = 'timeline'; ch._keys = shown; charts['ov-c5'] = ch;
+    }
+    const busiest = [...per.entries()].sort((a, b) => b[1] - a[1])[0];
+    $('ov-tl-foot').innerHTML = `Rentang data <b>${tlLabel(tlKey(dated[0].d, 'day'), 'day')}</b> – <b>${tlLabel(tlKey(last.d, 'day'), 'day')}</b>${hidden ? ` · menampilkan ${shown.length} periode terakhir (${hidden} periode sebelumnya terakumulasi dalam garis kumulatif)` : ''}${busiest ? ` · pemasangan terbanyak: <b>${tlLabel(busiest[0], tlGroup)}</b> (${busiest[1]} unit)` : ''}${noDate ? ` · <b>${noDate}</b> baris tanpa tanggal tidak dihitung` : ''}. Arahkan kursor/ketuk batang untuk melihat kode engine yang dipasang.`;
+  }
+  document.addEventListener('click', e => { const b = e.target.closest('#ov-tl-seg button'); if (!b) return; tlGroup = b.dataset.g; document.querySelectorAll('#ov-tl-seg button').forEach(x => x.classList.toggle('on', x === b)); renderTimeline(); });
+
   /* ---------- overview ---------- */
   function renderOverview() {
     const d = RAW.detail?.rows || [], s = RAW.sumber?.rows || [], m = RAW.mesin?.rows || [], ir = RAW.irrigator?.rows || [];
@@ -695,6 +892,8 @@
       drawChart('ov-c2', 'doughnut', nz(count(d, 'Jenis Engine')));
       drawChart('ov-c3', 'doughnut', nz(count(s, 'Jenis Sumber Air')));
       drawChart('ov-c4', 'doughnut', nz(count(ir, 'Status')), 12, { Terpasang: '#22c55e', Rusak: '#ef4444' });
+      renderTrend('ov');
+      renderTimeline();
     });
     const wil = count(d, altKey(RAW.detail?.headers || [], 'Wil') || 'Wil').filter(x => x[0] !== '(kosong)').slice(0, 10), mx = wil[0]?.[1] || 1;
     $('ov-wil').innerHTML = wil.map(([w, n]) => `<li><b>${esc(w)}</b><div class="bar"><span style="width:${n / mx * 100}%"></span></div><span>${n} unit</span></li>`).join('') || '<li class="empty">Belum ada data</li>';
@@ -1316,5 +1515,6 @@
       $('loader').classList.add('hide'); switchTab(h0 || 'overview'); window.__fromCache = true;
     } catch (e) { console.warn('cache rusak', e); localStorage.removeItem(CACHE_KEY); }
   }
+  { const slot = $('ov-tr-slot'); if (slot) slot.outerHTML = trendCardHTML('ov'); }
   loadData(false).then(() => { if (!cached) switchTab(h0 || 'overview'); });
 })();
