@@ -110,6 +110,7 @@
     document.body.appendChild(d);
     d.addEventListener('click', e => { if (e.target.id === 'editModal') close(); });
     $('editClose').onclick = close;
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && d.classList.contains('show') && !d.querySelector('button[disabled].btn-primary')) close(); });
   }
   const close = () => { const m = $('editModal'); if (m) m.classList.remove('show'); };
   const esc = s => (F().esc || (x => String(x ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))))(s);

@@ -878,7 +878,7 @@
     const nAW = d.filter(r => isAW(r[wilH])).length, nWil = uniq(d, wilH).length;
     const lebung = s.filter(x => isTrue(x['Jenis Sumber Air'], /reservoir|lebung/i)).length, deep = s.filter(x => isTrue(x['Jenis Sumber Air'], /deep|sumur/i)).length, adaPompa = s.filter(x => /deep|sumur|bor/i.test(x['Jenis Sumber Air'] || '') && /ada/i.test(x['Pompa'] || '')).length, pg2 = s.filter(x => /^pg\s*2$/i.test(String(x['PG'] || '').trim())).length;
     const vol = sum(s, 'Volume Real Ukur (Overflow Terbuka)');
-    const suAkt = su.filter(x => x['Status Catatan'] === 'Aktif').length, suOver = su.filter(x => Number(x['Hari Sejak Maintenance']) > 180).length, suPipa = avgStr(su, 'Jumlah Pipa Kolom (Batang)'), suBekas = su.filter(x => Number(x['Komponen Bekas/Repair']) > 0).length;
+    const suAct = su.filter(x => x['Status Catatan'] === 'Aktif'), suAkt = suAct.length, suOver = suAct.filter(x => Number(x['Hari Sejak Maintenance']) > 180).length, suPipa = avgStr(suAct, 'Jumlah Pipa Kolom (Batang)'), suBekas = suAct.filter(x => Number(x['Komponen Bekas/Repair']) > 0).length;
     const PM = pipaModel(), poor = (PM.cond.Poor || 0) + (PM.cond.Reject || 0);
     const kond = arr => { const c = count(arr, 'Kondisi Komponen'); const g = k => (c.find(x => x[0] === k) || [0, 0])[1]; return { A: g('A'), B: g('B'), C: g('C'), none: g('(kosong)') }; };
     const mK = kond(m), iK = kond(ir), st = (arr, re) => arr.filter(x => isTrue(x['Status'], re)).length;
@@ -892,7 +892,7 @@
     const K1 = [
       { l: 'Unit Terpasang', v: fmt(d.length), i: '🚜', c: '#b8893a', t: 'detail', note: 'Detail Terpasang', st: [[fmt(nAW), 'di AW08–AW15'], [fmt(nWil), 'wilayah aktif'], [fmt(recent), 'dipasang 30 hari terakhir', recent ? '' : 'muted'], [fmt(d.length - nAW), 'BANANA / GUAVA / lainnya', 'muted']] },
       { l: 'Sumber Air', v: fmt(s.length), i: '🌊', c: '#6b94c2', t: 'sumber', note: pg2 ? 'PG2 ' + fmt(pg2) + ' titik' : 'semua PG', st: [[fmt(lebung), 'lebung / reservoir'], [fmt(deep), 'deep well'], [fmt(adaPompa), 'sumur ada pompa'], [fmt(vol) + ' m³', 'volume real ukur']] },
-      { l: 'Sumur Bor', v: fmt(suAkt), i: '🛢️', c: '#5b9aa0', t: 'sumur', note: fmt(su.length) + ' catatan', st: [[suPipa === '–' ? '–' : suPipa + ' btg', 'rata-rata pipa kolom'], [fmt(suBekas), 'pakai komponen bekas', suBekas ? 'warn' : ''], [fmt(suOver), 'maintenance > 180 hari', suOver ? 'warn' : ''], [fmt(adaPompa - suAkt > 0 ? adaPompa - suAkt : 0), 'ber-pompa tanpa catatan', adaPompa - suAkt > 0 ? 'warn' : 'muted']] },
+      { l: 'Sumur Bor', v: fmt(suAkt), i: '🛢️', c: '#5b9aa0', t: 'sumur', note: fmt(su.length) + ' catatan · ' + fmt(su.length - suAkt) + ' riwayat', st: [[suPipa === '–' ? '–' : suPipa + ' btg', 'rata-rata pipa kolom'], [fmt(suBekas), 'pakai komponen bekas', suBekas ? 'warn' : ''], [fmt(suOver), 'maintenance > 180 hari', suOver ? 'warn' : ''], [fmt(adaPompa - suAkt > 0 ? adaPompa - suAkt : 0), 'ber-pompa tanpa catatan', adaPompa - suAkt > 0 ? 'warn' : 'muted']] },
       { l: 'Pipa', v: fmt(PM.grand), i: '🔩', c: '#7a6a99', t: 'pipa', note: 'batang · ' + PM.places.length + ' penempatan', st: [[fmt(PM.cond.Good || 0), 'baik'], [fmt(PM.cond.Average || 0), 'cukup'], [fmt(poor), 'buruk / afkir', poor ? 'warn' : ''], [PM.grand ? Math.round(poor / PM.grand * 100) + '%' : '–', 'porsi buruk/afkir', 'muted']] },
     ];
     const K2 = [
@@ -993,7 +993,7 @@
       </div>
       <div class="sumur-row three">
         <div class="card"><h3>Spesifikasi Pompa</h3>
-          <table class="sb-tbl spec"><thead><tr><th>Ukuran</th><th class="num">Rata-rata</th><th class="num m">Min</th><th class="num m">Maks</th><th class="num m">Terisi</th></tr></thead><tbody>${specRows}</tbody></table>
+          <div class="sb-tbl-wrap"><table class="sb-tbl spec"><thead><tr><th>Ukuran</th><th class="num">Rata-rata</th><th class="num m">Min</th><th class="num m">Maks</th><th class="num m">Terisi</th></tr></thead><tbody>${specRows}</tbody></table></div>
           <div class="sb-facets">
             <div><span class="fl">Jenis / Merk</span>${facet('Jenis/Merk Pompa')}</div>
             <div><span class="fl">Model Pondasi</span>${facet('Model Pondasi')}</div>
