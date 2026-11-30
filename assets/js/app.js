@@ -29,7 +29,7 @@
   // token kode lokasi: "007 F" → 007F, "001A C 006C C1 G" → 001A,001C,006C,006C1,006G
   const lokTokens = s => { const out = []; let num = null; for (const t of String(s || '').toUpperCase().replace(/[,;/]+/g, ' ').split(/\s+/)) { const m = /^(\d{3})([A-Z]\d*)?$/.exec(t); if (m) { num = m[1]; out.push(num + (m[2] || '')); } else if (/^[A-Z]\d*$/.test(t) && num) out.push(num + t); } return out; };
   /* Pompa Sumur: normalisasi LOKASI, tautkan ke Sumber Air (Kode Baru/Wilayah/Pompa/Status), hitung komponen bekas & umur maintenance */
-  const SUMUR_DERIVED = ['Status Catatan', 'Kode Sumur', 'Wilayah', 'Pompa (Sumber Air)', 'Status (Sumber Air)', 'Komponen Bekas/Repair', 'Hari Sejak Maintenance'];
+  const SUMUR_DERIVED = ['Status Catatan', 'Kode Sumur', 'Wilayah', 'Pompa (Sumber Air)', 'Status (Sumber Air)', 'Komponen Bekas/Repair', 'Daftar Bekas/Repair', 'Hari Sejak Maintenance'];
   function enrichSumur(s) {
     if (!s || s.error || !s.headers.length) return;
     const S = RAW.sumber && !RAW.sumber.error ? RAW.sumber.rows : [];
@@ -49,6 +49,7 @@
       const d = tglH && /^\d{4}-\d{2}-\d{2}$/.test(r[tglH] || '') ? new Date(r[tglH]) : null;
       r['Hari Sejak Maintenance'] = d ? String(Math.max(0, Math.round((today - d.getTime()) / 864e5))) : '';
       r._sumurParts = condCols.filter(h => /bekas|repair|rusak/i.test(r[h] || '')).map(h => h.replace(/^kondisi\s+/i, '').trim());
+      r['Daftar Bekas/Repair'] = r._sumurParts.join(', ');
     });
     s.meta = s.meta || {}; s.meta.condCols = condCols; s.meta.lokH = lokH; s.meta.tglH = tglH;
   }
@@ -123,30 +124,24 @@
       numCols: ['Luas Badan Air', 'Volume Real Ukur (Overflow Terbuka)', 'Volume Potensi Maksimal (Overflow Terbuka)']
     },
     sumur: {
-      title: 'Pompa Sumur Bor (catatan maintenance & komponen)', icon: '🛢️',
+      title: 'Daftar Pompa Sumur Bor', icon: '🛢️',
       freezeUntil: 'Wilayah',
-      filters: ['Status Catatan', 'Wilayah', 'Kondisi Akhir Sumur', 'Pompa (Sumber Air)', 'Kondisi Bowl', 'Kondisi Line Shaft', 'Jenis/Merk Pompa', 'Komponen Bekas/Repair'],
+      filters: ['Status Catatan', 'Wilayah', 'Status (Sumber Air)', 'Jenis/Merk Pompa', 'Model Pondasi', 'Komponen Bekas/Repair', 'Daftar Bekas/Repair'],
+      compactCols: ['LOKASI', 'Kode Sumur', 'Wilayah', 'Status Catatan', 'Status (Sumber Air)', 'Jenis/Merk Pompa', 'Model Pondasi', 'Jumlah Pipa Kolom (Batang)', 'Kedalaman pompa (m)', 'Kedalaman Sumur (m)', 'Statistic Water Level (m)', 'Komponen Bekas/Repair', 'Daftar Bekas/Repair', 'Tgl Maintenance terakhir', 'Hari Sejak Maintenance'],
       kpis: [
-        { label: 'Pompa Aktif (Ada Pompa)', icon: '🛢️', c: '#38bdf8', fn: r => r.filter(x => x['Status Catatan'] === 'Aktif').length, sub: r => { const h = r.filter(x => x['Status Catatan'] === 'Pompa sudah dipindah').length, u = r.filter(x => x['Status Catatan'] === 'Lokasi tak dikenal').length; return fmt(r.length) + ' catatan' + (h ? ' · ' + h + ' riwayat (pompa dipindah)' : '') + (u ? ' · ' + u + ' lokasi tak dikenal' : ''); } },
-        { label: 'Rata-rata Pipa Kolom', icon: '🧱', c: '#22c55e', fn: r => { const v = r.map(x => parseFloat(String(x['Jumlah Pipa Kolom (Batang)'] || '').replace(',', '.'))).filter(n => isFinite(n)); return v.length ? (v.reduce((a, b) => a + b, 0) / v.length).toFixed(1) + ' btg' : '–'; }, sub: r => { const v = r.map(x => parseFloat(String(x['Jumlah Pipa Kolom (Batang)'] || '').replace(',', '.'))).filter(n => isFinite(n)); return v.length ? 'total ' + fmt(v.reduce((a, b) => a + b, 0)) + ' batang · ' + v.length + ' pompa terisi' : 'belum ada data'; } },
-        { label: 'Sumur Baik', icon: '🟢', c: '#14b8a6', fn: r => r.filter(x => /baik/i.test(x['Kondisi Akhir Sumur'] || '')).length },
-        { label: 'Ada Komponen Bekas/Repair', icon: '🟠', c: '#f59e0b', fn: r => r.filter(x => Number(x['Komponen Bekas/Repair']) > 0).length },
-        { label: 'Rata-rata Kedalaman Pompa (m)', icon: '📏', c: '#a78bfa', fn: r => avgStr(r, 'Kedalaman pompa (m)'), sub: r => { const a = avgStr(r, 'Jumlah Pipa Kolom (Batang)'); return a !== '–' ? 'rata-rata ' + a + ' pipa kolom' : ''; } },
-        { label: 'Rata-rata Kedalaman Sumur (m)', icon: '🕳️', c: '#6366f1', fn: r => avgStr(r, 'Kedalaman Sumur (m)'), sub: r => { const a = avgStr(r, 'Statistic Water Level (m)'); return a !== '–' ? 'SWL rata-rata ' + a + ' m' : ''; } },
-        { label: 'Maintenance > 180 hari', icon: '⏰', c: '#ef4444', fn: r => r.filter(x => Number(x['Hari Sejak Maintenance']) > 180).length, sub: r => { const n = r.filter(x => x['Hari Sejak Maintenance'] === '').length; return n ? n + ' tanpa tanggal' : ''; } },
-        { label: 'Pompa di Sumber Air', icon: '🔄', c: '#ec4899', fn: r => r.filter(x => /ada/i.test(x['Pompa (Sumber Air)'] || '')).length, sub: r => { const n = r.filter(x => x['Kode Sumur'] && !/ada/i.test(x['Pompa (Sumber Air)'] || '')).length; return n ? n + ' tercatat tanpa pompa di Sumber Air' : ''; } },
+        { label: 'Pompa Aktif', icon: '🛢️', c: '#38bdf8', fn: r => r.filter(x => x['Status Catatan'] === 'Aktif').length, sub: r => { const h = r.filter(x => x['Status Catatan'] === 'Pompa sudah dipindah').length, u = r.filter(x => x['Status Catatan'] === 'Lokasi tak dikenal').length; return fmt(r.length) + ' catatan' + (h ? ' · ' + h + ' riwayat (pompa dipindah)' : '') + (u ? ' · ' + u + ' lokasi tak dikenal' : ''); } },
+        { label: 'Rata-rata Pipa Kolom', icon: '🧱', c: '#22c55e', fn: r => { const a = avgStr(r, 'Jumlah Pipa Kolom (Batang)'); return a === '–' ? a : a + ' btg'; }, sub: r => { const a = avgStr(r, 'Kedalaman pompa (m)'), b = avgStr(r, 'Kedalaman Sumur (m)'); return a !== '–' ? 'kedalaman pompa ' + a + ' m · sumur ' + b + ' m' : 'belum ada data'; } },
+        { label: 'Komponen Bekas / Repair', icon: '🟠', c: '#f59e0b', fn: r => { const v = r.map(x => Number(x['Komponen Bekas/Repair'])).filter(n => isFinite(n)); return v.length ? fmt(Math.round(v.reduce((a, b) => a + b, 0) / v.length * 10) / 10, 1) + ' / pompa' : '–'; }, sub: r => { const n = r.filter(x => Number(x['Komponen Bekas/Repair']) > 0).length; return n ? n + ' dari ' + r.length + ' pompa memakai komponen bekas/repair' : 'semua komponen baru'; } },
+        { label: 'Maintenance > 180 hari', icon: '⏰', c: '#ef4444', fn: r => r.filter(x => Number(x['Hari Sejak Maintenance']) > 180).length, sub: r => { const t = r.filter(x => x['Hari Sejak Maintenance'] !== '').map(x => Number(x['Hari Sejak Maintenance'])); const n = r.length - t.length; return (t.length ? 'rata-rata ' + Math.round(t.reduce((a, b) => a + b, 0) / t.length) + ' hari sejak maintenance' : '') + (n ? (t.length ? ' · ' : '') + n + ' tanpa tanggal' : ''); } },
       ],
-      charts: [
-        { id: 'c1', title: 'Pompa Sumur per Wilayah', type: 'bar', key: 'Wilayah' },
-        { id: 'c2', title: 'Kondisi Bowl', type: 'doughnut', key: 'Kondisi Bowl', colors: { Baru: '#22c55e', Bekas: '#f59e0b', Repair: '#ef4444' } },
-        { id: 'c3', title: 'Jumlah Pipa Kolom (Batang)', type: 'bar', key: 'Jumlah Pipa Kolom (Batang)' },
-        { id: 'c4', title: 'Komponen Bekas / Repair Terbanyak', type: 'hbar', custom: 'sumurParts' },
-      ],
+      charts: [],
       chips: {
         'Kondisi Akhir Sumur': v => /baik/i.test(v) ? 'chip-green' : 'chip-red',
         'Pompa (Sumber Air)': v => /ada/i.test(v) ? 'chip-green' : /rusak/i.test(v) ? 'chip-red' : 'chip-amber',
+        'Status (Sumber Air)': v => /siap operasi/i.test(v) ? 'chip-green' : /siap/i.test(v) ? 'chip-blue' : /kosong/i.test(v) ? 'chip-amber' : 'chip-gray',
         'Status Catatan': v => v === 'Aktif' ? 'chip-green' : v === 'Pompa sudah dipindah' ? 'chip-gray' : 'chip-amber',
         'Komponen Bekas/Repair': v => Number(v) > 0 ? 'chip-amber' : 'chip-green',
+        'Daftar Bekas/Repair': () => 'chip-gray',
         'Hari Sejak Maintenance': v => Number(v) > 180 ? 'chip-red' : Number(v) > 90 ? 'chip-amber' : 'chip-green'
       }
     },
@@ -351,7 +346,7 @@
         <div class="fgroup" style="flex:0;min-width:auto"><label>&nbsp;</label><button class="btn btn-outline" id="${k}-reset">✕ Reset</button></div>
       </div>
       <div class="active-filters" id="${k}-af"></div>
-      ${k === 'sumur' ? '<div class="card sumur-resume" id="sumur-resume"></div>' : ''}
+      ${k === 'sumur' ? '<div class="sumur-dash" id="sumur-resume"></div>' : ''}
       ${k === 'detail' ? trendCardHTML('detail') : ''}
       <div class="charts">${cfg.charts.map(c => `<div class="card"><h3>${esc(c.title)}</h3><div class="chart-box"><canvas id="${k}-${c.id}"></canvas></div></div>`).join('')}</div>
       <div class="tbl-head">
@@ -361,6 +356,7 @@
           ${k === 'detail' && window.FSEdit ? '<button class="btn btn-primary" type="button" id="detail-install" onclick="FSEdit.install()" title="Tambah baris unit baru di sheet Detail Terpasang">➕ Pasang Unit</button>' : ''}
           ${k === 'sumber' && window.FSEdit ? '<button class="btn btn-primary" type="button" id="sumber-pump" onclick="FSEdit.pump()" title="Pindah / ubah ketersediaan pompa sumur bor (kolom Pompa di sheet Sumber Air)">🔄 Pindah Pompa Sumur</button>' : ''}
           ${k === 'sumur' && window.FSEdit ? '<button class="btn btn-primary" type="button" id="sumur-sync" onclick="FSEdit.syncSumur()" title="Tambahkan catatan untuk sumur ber-pompa (Sumber Air) yang belum ada di sheet Pompa Sumur">🔄 Sinkron dari Sumber Air</button>' : ''}
+          ${cfg.compactCols ? `<label class="ps switch" title="Tampilkan hanya kolom utama; matikan untuk melihat semua kolom komponen"><input type="checkbox" id="${k}-compact" checked> 📋 Kolom ringkas</label>` : ''}
           <label class="ps switch" title="Bekukan kolom kiri s.d. ${esc(cfg.freezeUntil || '')}"><input type="checkbox" id="${k}-freeze" ${cfg.freezeUntil ? 'checked' : 'disabled'}> 🧊 Freeze kolom</label>
           <label class="ps">Tampilkan <select id="${k}-size">${PAGE_SIZES.map(s => `<option value="${s}">${s}</option>`).join('')}</select> baris</label>
         </div>
@@ -384,6 +380,8 @@
     const fz = $(k + '-freeze');
     if (localStorage.getItem('fs_freeze_' + k) === '0') fz.checked = false;
     fz.addEventListener('change', () => { localStorage.setItem('fs_freeze_' + k, fz.checked ? '1' : '0'); applyFreeze(k); });
+    const cp = $(k + '-compact');
+    if (cp) { if (localStorage.getItem('fs_compact_' + k) === '0') cp.checked = false; cp.addEventListener('change', () => { localStorage.setItem('fs_compact_' + k, cp.checked ? '1' : '0'); if (state[k].sort && !viewHeaders(k).includes(state[k].sort)) state[k].sort = null; renderView(k); }); }
     const sizeSel = $(k + '-size');
     sizeSel.value = String(state[k].size === Infinity ? 'Semua' : state[k].size);
     if (sizeSel.selectedIndex < 0) sizeSel.value = '25';
@@ -464,7 +462,7 @@
     dirty[k] = false;
     if (CONFIG[k].custom === 'pipa') return renderPipa();
     if (CONFIG[k].custom === 'pendukung') return renderPend();
-    const cfg = CONFIG[k], rows = filtered(k), s = state[k], headers = RAW[k].headers;
+    const cfg = CONFIG[k], rows = filtered(k), s = state[k], headers = viewHeaders(k);
 
     $(k + '-kpis').innerHTML = cfg.kpis.map(x => `<div class="kpi" style="--c:${mono(x.c)}"><div class="icon">${x.icon}</div><div class="val">${x.fn(rows)}</div><div class="lbl">${x.label}</div>${x.sub && x.sub(rows) ? `<div class="sub">${esc(x.sub(rows))}</div>` : ''}</div>`).join('');
 
@@ -515,11 +513,12 @@
   }
 
   /* ---------- kolom beku (sticky kiri) ---------- */
+  function viewHeaders(k) { const cfg = CONFIG[k], cb = $(k + '-compact'); if (cfg.compactCols && (!cb || cb.checked)) { const h = cfg.compactCols.filter(c => RAW[k].headers.includes(c)); if (h.length) return h; } return RAW[k].headers; }
   function freezeCount(k) {
-    const cfg = CONFIG[k], fz = $(k + '-freeze');
+    const cfg = CONFIG[k], fz = $(k + '-freeze'), hs = viewHeaders(k);
     if (!cfg.freezeUntil || (fz && !fz.checked)) return 0;
-    const key = altKey(RAW[k].headers, cfg.freezeUntil);
-    const idx = key ? RAW[k].headers.indexOf(key) : -1;
+    const key = altKey(hs, cfg.freezeUntil);
+    const idx = key ? hs.indexOf(key) : -1;
     return idx < 0 ? 0 : idx + 1;
   }
   function applyFreeze(k) {
@@ -906,33 +905,96 @@
   $('ov-kpis').addEventListener('click', e => { const c = e.target.closest('[data-t]'); if (c) switchTab(c.dataset.t); });
 
 
-  /* ---------- SUMUR BOR: resume analisa ---------- */
+  /* ---------- SUMUR BOR: ringkasan analisa (tata letak kartu) ---------- */
+  const SUMUR_ST_C = { 'Siap Operasi': '#4b7a5e', 'Siap Standby': '#6b94c2', 'Kosong Standby': '#b08a4a', 'Kosong Operasi': '#a85d4a' };
   function renderSumurResume(rows) {
     const el = $('sumur-resume'); if (!el) return;
     const all = RAW.sumur.rows, meta = RAW.sumur.meta || {}, S = RAW.sumber && !RAW.sumber.error ? RAW.sumber.rows : [];
-    if (!all.length) { el.innerHTML = '<h3>Resume Analisa Sumur Bor</h3><div class="empty">Belum ada data pada sheet Pompa Sumur</div>'; return; }
-    const n = rows.length, aktif = rows.filter(x => x['Status Catatan'] === 'Aktif').length, hist = rows.filter(x => x['Status Catatan'] === 'Pompa sudah dipindah'), pipa = rows.map(x => parseFloat(String(x['Jumlah Pipa Kolom (Batang)'] || '').replace(',', '.'))).filter(v => isFinite(v)), baik = rows.filter(x => /baik/i.test(x['Kondisi Akhir Sumur'] || '')).length;
+    if (!all.length) { el.innerHTML = '<div class="card"><h3>Resume Analisa Sumur Bor</h3><div class="empty">Belum ada data pada sheet Pompa Sumur</div></div>'; return; }
+    const n = rows.length, lokH = meta.lokH, tglH = meta.tglH;
+    const num = (r, h) => { const v = parseFloat(String(r[h] || '').replace(',', '.')); return isFinite(v) ? v : null; };
+    const pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '–';
+    const chipLok = (x, label) => `<span class="chip chip-gray clickable" data-lok="${esc(x[lokH] || '')}" title="Buka detail">${esc(label || x[lokH])}</span>`;
+    const lokList = (arr, f, max = 10) => arr.slice(0, max).map(x => chipLok(x, f ? f(x) : x[lokH])).join(' ') + (arr.length > max ? ` <small class="more">+${arr.length - max} lagi</small>` : '');
+    const bar = (v, max, c) => `<div class="sb-bar"><span style="width:${max ? Math.max(2, v / max * 100) : 0}%;background:${c || 'var(--g500)'}"></span></div>`;
+    const dist = (key, unit) => { const e = count(rows, key).filter(x => x[0] !== '(kosong)').sort((a, b) => String(a[0]).localeCompare(String(b[0]), 'id', { numeric: true })); const mx = Math.max(1, ...e.map(x => x[1])); return e.length ? e.map(([v, c]) => `<li><b>${esc(v)}${unit ? ' ' + unit : ''}</b>${bar(c, mx)}<span>${c}</span></li>`).join('') : '<li class="muted">belum diisi</li>'; };
+    const facet = key => { const e = count(rows, key).filter(x => x[0] !== '(kosong)'); return e.length ? e.map(([v, c]) => `<span class="chip chip-gray">${esc(v)} <b>${c}</b></span>`).join(' ') : '<span class="muted">belum diisi</span>'; };
+
+    // --- per wilayah × status sumber air ---
+    const wils = [...new Set(rows.map(r => r['Wilayah']).filter(Boolean))].sort();
+    const sts = [...new Set(rows.map(r => r['Status (Sumber Air)'] || 'Tidak diketahui'))].sort((a, b) => (Object.keys(SUMUR_ST_C).indexOf(a) + 99) - (Object.keys(SUMUR_ST_C).indexOf(b) + 99) || a.localeCompare(b));
+    const stDs = sts.map((st, i) => ({ label: st, data: wils.map(w => rows.filter(r => r['Wilayah'] === w && (r['Status (Sumber Air)'] || 'Tidak diketahui') === st).length), backgroundColor: SUMUR_ST_C[st] || PALETTE[i % PALETTE.length] }));
+    const stTot = sts.map(st => [st, rows.filter(r => (r['Status (Sumber Air)'] || 'Tidak diketahui') === st).length]);
+
+    // --- kondisi komponen ---
+    const comps = (meta.condCols || []).map(h => { const lab = h.replace(/^kondisi\s+/i, '').trim(); const v = rows.map(r => String(r[h] || '').trim()); const baru = v.filter(x => /baru/i.test(x)).length, bekas = v.filter(x => /bekas/i.test(x)).length, rep = v.filter(x => /repair|rusak/i.test(x)).length, kosong = v.filter(x => !x).length, lain = n - baru - bekas - rep - kosong; return { lab, baru, bekas, rep, kosong, lain, isi: n - kosong }; }).filter(c => c.isi > 0).sort((a, b) => (b.bekas + b.rep) - (a.bekas + a.rep));
+    const compNoData = (meta.condCols || []).length - comps.length;
+    const seg = (v, c, t) => v ? `<i style="flex:${v};background:${c}" title="${esc(t)}: ${v} (${pct(v, n)})"></i>` : '';
+    const compRows = comps.map(c => `<tr><td class="cl">${esc(c.lab)}</td><td><div class="sb-seg">${seg(c.baru, '#5f9f78', 'Baru')}${seg(c.bekas, '#d4b06a', 'Bekas')}${seg(c.rep, '#b25454', 'Repair')}${seg(c.lain, '#94a3b8', 'Lainnya')}${seg(c.kosong, '#e5e7eb', 'Belum diisi')}</div></td><td class="num g">${c.baru || '–'}</td><td class="num a">${c.bekas || '–'}</td><td class="num r">${c.rep || '–'}</td><td class="num m">${c.kosong || '–'}</td></tr>`).join('');
+
+    // --- maintenance ---
+    const days = rows.filter(x => x['Hari Sejak Maintenance'] !== '').map(x => ({ r: x, d: Number(x['Hari Sejak Maintenance']) }));
+    const noDate = n - days.length;
+    const buckets = [['≤ 90 hari', d => d <= 90, '#5f9f78'], ['91–180 hari', d => d > 90 && d <= 180, '#6b94c2'], ['181–270 hari', d => d > 180 && d <= 270, '#d4b06a'], ['> 270 hari', d => d > 270, '#b25454']].map(([l, f, c]) => [l, days.filter(x => f(x.d)).length, c]);
+    const bmax = Math.max(1, ...buckets.map(b => b[1]));
+    const over = days.filter(x => x.d > 180).sort((a, b) => b.d - a.d).map(x => x.r);
+    const sortedByDate = rows.filter(x => x[tglH]).sort((a, b) => String(b[tglH]).localeCompare(String(a[tglH])));
+    const last = sortedByDate[0], first = sortedByDate[sortedByDate.length - 1];
+    const months = count(sortedByDate, tglH).reduce((m, [d, c]) => { const k = String(d).slice(0, 7); m[k] = (m[k] || 0) + c; return m; }, {});
+    const monthE = Object.entries(months).sort(); const mmax = Math.max(1, ...monthE.map(x => x[1]));
+    const mLabel = ym => { const [y, m] = ym.split('-'); return ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'][+m - 1] + ' ' + y; };
+
+    // --- relasi sumber air ---
     const linked = rows.filter(x => x['Kode Sumur']), unlinked = rows.filter(x => !x['Kode Sumur']);
-    const bekas = rows.filter(x => Number(x['Komponen Bekas/Repair']) > 0), over = rows.filter(x => Number(x['Hari Sejak Maintenance']) > 180).sort((a, b) => Number(b['Hari Sejak Maintenance']) - Number(a['Hari Sejak Maintenance']));
-    const noPump = linked.filter(x => !/ada/i.test(x['Pompa (Sumber Air)'] || ''));
-    const recorded = new Set(all.map(x => x[meta.lokH]));
+    const hist = rows.filter(x => x['Status Catatan'] === 'Pompa sudah dipindah');
+    const recorded = new Set(all.map(x => x[lokH]));
     const saPumps = S.filter(r => /deep|sumur|bor/i.test(r['Jenis Sumber Air'] || '') && /ada/i.test(r['Pompa'] || ''));
     const saNoRecord = saPumps.filter(r => !lokTokens(r['Lokasi']).some(c => recorded.has(c)) && !lokTokens(r['Kedekatan Lokasi']).some(c => recorded.has(c)));
-    const parts = sumurPartStats(rows).slice(0, 4);
-    const wil = count(rows, 'Wilayah').filter(x => x[0] !== '(kosong)');
-    const pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '–';
-    const last = rows.filter(x => x[meta.tglH]).sort((a, b) => String(b[meta.tglH]).localeCompare(String(a[meta.tglH])))[0];
-    const lokList = (arr, f) => arr.slice(0, 12).map(x => `<span class="chip chip-gray clickable" data-lok="${esc(x[meta.lokH] || x['Lokasi'] || '')}" title="Buka detail">${esc(f ? f(x) : x[meta.lokH])}</span>`).join(' ') + (arr.length > 12 ? ` <small>+${arr.length - 12} lagi</small>` : '');
-    el.innerHTML = `<h3>Resume Analisa Sumur Bor <span class="blank-note">sheet Pompa Sumur · ${fmt(n)} dari ${fmt(all.length)} catatan</span></h3>
-      <div class="sumur-grid">
-        <div class="sr-block"><div class="big" style="color:#0ea5e9">${aktif}</div><div class="lbl">Pompa aktif · dari ${n} catatan</div><div class="sub">Jumlah pompa = catatan yang sumurnya berstatus <b>Ada Pompa</b> di Sumber Air.${hist.length ? ' <b>' + hist.length + '</b> catatan lama di lokasi yang pompanya sudah dipindah (riwayat, tidak dihitung): ' + lokList(hist, x => x[meta.lokH] + ' (' + (x['Pompa (Sumber Air)'] || 'kosong') + ')') : ''}</div></div>
-        <div class="sr-block"><div class="big" style="color:#22c55e">${pipa.length ? (pipa.reduce((a, b) => a + b, 0) / pipa.length).toFixed(1) : '–'}</div><div class="lbl">Rata-rata pipa kolom (batang) · ${pipa.length}/${n} pompa terisi${pipa.length ? ', min ' + Math.min(...pipa) + ' · maks ' + Math.max(...pipa) + ' · total ' + fmt(pipa.reduce((a, b) => a + b, 0)) : ''}</div><div class="sub">Kondisi akhir sumur baik: <b>${baik}</b> · rata-rata kedalaman pompa <b>${avgStr(rows, 'Kedalaman pompa (m)')} m</b> · kedalaman sumur <b>${avgStr(rows, 'Kedalaman Sumur (m)')} m</b> · SWL <b>${avgStr(rows, 'Statistic Water Level (m)')} m</b>${last ? ' · maintenance terakhir <b>' + esc(last[meta.tglH]) + '</b> (' + esc(last[meta.lokH]) + ')' : ''}</div></div>
-        <div class="sr-block"><div class="big" style="color:#f59e0b">${bekas.length}</div><div class="lbl">Pompa dengan komponen bekas / repair</div><div class="sub">${parts.length ? parts.map(([p, c]) => esc(p) + ' <b>' + c + '</b>').join(' · ') : 'Semua komponen tercatat baru'}</div></div>
-        <div class="sr-block"><div class="big" style="color:${over.length ? '#ef4444' : '#22c55e'}">${over.length}</div><div class="lbl">Maintenance &gt; 180 hari</div><div class="sub">${over.length ? lokList(over, x => x[meta.lokH] + ' · ' + x['Hari Sejak Maintenance'] + ' hr') : 'Semua pompa dirawat dalam 6 bulan terakhir'}</div></div>
-        <div class="sr-block"><div class="big" style="color:#38bdf8">${pct(linked.length, n)}</div><div class="lbl">Terhubung ke sheet Sumber Air (${linked.length}/${n})</div><div class="sub">${unlinked.length ? '⚠️ Lokasi tidak ditemukan di Sumber Air: ' + lokList(unlinked) : '✓ Semua lokasi dikenali'}${noPump.length ? '<br>⚠️ Tercatat di Pompa Sumur tetapi kolom Pompa di Sumber Air bukan "Ada Pompa": ' + lokList(noPump, x => x[meta.lokH] + ' (' + (x['Pompa (Sumber Air)'] || 'kosong') + ')') : ''}${saNoRecord.length ? '<br>ℹ️ Sumur "Ada Pompa" di Sumber Air tanpa catatan di Pompa Sumur: ' + saNoRecord.slice(0, 12).map(r => '<span class="chip chip-gray">' + esc(r['Kode Baru']) + ' · ' + esc(String(r['Lokasi']).trim()) + '</span>').join(' ') + (saNoRecord.length > 12 ? ' <small>+' + (saNoRecord.length - 12) + ' lagi</small>' : '') : ''}</div></div>
+    const relOk = !unlinked.length && !hist.length && !saNoRecord.length;
+
+    // --- spesifikasi ---
+    const spec = [['Jumlah Pipa Kolom (Batang)', 'batang', 'btg'], ['Kedalaman pompa (m)', 'm', 'm'], ['Kedalaman Sumur (m)', 'm', 'm'], ['Statistic Water Level (m)', 'm', 'm']].map(([h, u, su]) => { const v = rows.map(r => num(r, h)).filter(x => x !== null); return { h, u: su, n: v.length, avg: v.length ? v.reduce((a, b) => a + b, 0) / v.length : null, min: v.length ? Math.min(...v) : null, max: v.length ? Math.max(...v) : null }; });
+    const specRows = spec.map(x => `<tr><td class="cl">${esc(x.h.replace(/\s*\(.*\)$/, ''))}</td><td class="num"><b>${x.avg === null ? '–' : fmt(Math.round(x.avg * 10) / 10, 1)}</b> ${x.u}</td><td class="num m">${x.min === null ? '–' : fmt(x.min)}</td><td class="num m">${x.max === null ? '–' : fmt(x.max)}</td><td class="num m">${x.n}/${n}</td></tr>`).join('');
+
+    el.innerHTML = `
+      <div class="sumur-row top">
+        <div class="card"><h3>Pompa per Wilayah <span class="blank-note">status sumur menurut Sumber Air</span></h3>
+          <div class="chart-box"><canvas id="sumur-cw"></canvas></div>
+          <div class="sb-legend">${stTot.map(([st, c]) => `<span><i style="background:${SUMUR_ST_C[st] || '#94a3b8'}"></i>${esc(st)} <b>${c}</b></span>`).join('')}</div>
+        </div>
+        <div class="card"><h3>Kondisi Komponen Pompa <span class="blank-note">${fmt(n)} pompa · diurutkan dari komponen bekas/repair terbanyak</span></h3>
+          ${comps.length ? `<div class="sb-tbl-wrap"><table class="sb-tbl"><thead><tr><th>Komponen</th><th style="width:38%">Komposisi</th><th class="num g">Baru</th><th class="num a">Bekas</th><th class="num r">Repair</th><th class="num m">Kosong</th></tr></thead><tbody>${compRows}</tbody></table></div>` : '<div class="empty">Tidak ada kolom kondisi komponen</div>'}
+          <div class="sb-foot"><span><i style="background:#5f9f78"></i>Baru</span><span><i style="background:#d4b06a"></i>Bekas</span><span><i style="background:#b25454"></i>Repair</span><span><i style="background:#e5e7eb"></i>Belum diisi</span>${compNoData ? `<span class="muted">· ${compNoData} komponen belum pernah diisi (${(meta.condCols || []).map(h => h.replace(/^kondisi\s+/i, '').trim()).filter(l => !comps.some(c => c.lab === l)).join(', ')})</span>` : ''}</div>
+        </div>
       </div>
-      ${wil.length ? `<ul class="mini-list sr-wil">${wil.map(([w, c]) => `<li><b>${esc(w)}</b><div class="bar"><span style="width:${c / wil[0][1] * 100}%"></span></div><span>${c} pompa</span></li>`).join('')}</ul>` : ''}`;
-    el.onclick = e => { const c = e.target.closest('[data-lok]'); if (!c) return; const r = RAW.sumur.rows.find(x => x[meta.lokH] === c.dataset.lok); if (r) showDetail('sumur', r._i); };
+      <div class="sumur-row three">
+        <div class="card"><h3>Spesifikasi Pompa</h3>
+          <table class="sb-tbl spec"><thead><tr><th>Ukuran</th><th class="num">Rata-rata</th><th class="num m">Min</th><th class="num m">Maks</th><th class="num m">Terisi</th></tr></thead><tbody>${specRows}</tbody></table>
+          <div class="sb-facets">
+            <div><span class="fl">Jenis / Merk</span>${facet('Jenis/Merk Pompa')}</div>
+            <div><span class="fl">Model Pondasi</span>${facet('Model Pondasi')}</div>
+            <div><span class="fl">Baut + Mur Pipa Kolom</span>${facet('Baut+Mur Pipa Kolom')}</div>
+            <div><span class="fl">Kondisi Akhir Sumur</span>${facet('Kondisi Akhir Sumur')}</div>
+          </div>
+          <div class="sb-sub"><span class="fl">Sebaran jumlah pipa kolom</span><ul class="sb-list">${dist('Jumlah Pipa Kolom (Batang)', 'btg')}</ul></div>
+        </div>
+        <div class="card"><h3>Maintenance <span class="blank-note">${days.length ? 'tanggal terakhir per pompa' : 'belum ada tanggal'}</span></h3>
+          <ul class="sb-list bucket">${buckets.map(([l, c, col]) => `<li><b>${l}</b>${bar(c, bmax, col)}<span>${c}</span></li>`).join('')}${noDate ? `<li class="muted"><b>Tanpa tanggal</b>${bar(noDate, bmax, '#cbd5e1')}<span>${noDate}</span></li>` : ''}</ul>
+          <div class="sb-kv">${last ? `<div><span>Terbaru</span><b>${esc(last[tglH])}</b><small>${esc(last[lokH])}</small></div><div><span>Terlama</span><b>${esc(first[tglH])}</b><small>${esc(first[lokH])}</small></div>` : ''}<div><span>Rata-rata</span><b>${days.length ? Math.round(days.reduce((a, x) => a + x.d, 0) / days.length) + ' hari' : '–'}</b><small>sejak maintenance</small></div></div>
+          ${monthE.length ? `<div class="sb-sub"><span class="fl">Pompa dirawat per bulan</span><ul class="sb-list">${monthE.map(([m, c]) => `<li><b>${mLabel(m)}</b>${bar(c, mmax, '#6b94c2')}<span>${c}</span></li>`).join('')}</ul></div>` : ''}
+          <div class="sb-sub"><span class="fl">${over.length ? '⏰ Lewat 180 hari — paling lama dulu' : '✓ Semua pompa dirawat dalam 6 bulan terakhir'}</span>${over.length ? '<div class="chips">' + lokList(over, x => x[lokH] + ' · ' + x['Hari Sejak Maintenance'] + ' hr', 12) + '</div>' : ''}</div>
+        </div>
+        <div class="card"><h3>Relasi dengan Sumber Air <span class="blank-note">${pct(linked.length, n)} lokasi dikenali</span></h3>
+          <ul class="sb-check">
+            <li class="${unlinked.length ? 'warn' : 'ok'}"><b>${unlinked.length ? '⚠️' : '✓'}</b><div><span>${unlinked.length ? unlinked.length + ' lokasi tidak ditemukan di sheet Sumber Air' : 'Semua lokasi cocok dengan sumur bor di Sumber Air'}</span>${unlinked.length ? '<div class="chips">' + lokList(unlinked) + '</div><small>Periksa ejaan kode lokasi (mis. 114E) di sheet Pompa Sumur.</small>' : ''}</div></li>
+            <li class="${hist.length ? 'info' : 'ok'}"><b>${hist.length ? 'ℹ️' : '✓'}</b><div><span>${hist.length ? hist.length + ' catatan riwayat — pompa di sumur ini sudah dipindah' : 'Semua catatan masih berpompa menurut Sumber Air'}</span>${hist.length ? '<div class="chips">' + lokList(hist, x => x[lokH] + ' (' + (x['Pompa (Sumber Air)'] || 'kosong') + ')') + '</div><small>Tidak dihitung sebagai pompa aktif; dibiarkan sebagai riwayat.</small>' : ''}</div></li>
+            <li class="${saNoRecord.length ? 'warn' : 'ok'}"><b>${saNoRecord.length ? '⚠️' : '✓'}</b><div><span>${saNoRecord.length ? saNoRecord.length + ' sumur "Ada Pompa" di Sumber Air belum punya catatan di sini' : 'Semua sumur ber-pompa (' + saPumps.length + ') sudah punya catatan'}</span>${saNoRecord.length ? '<div class="chips">' + saNoRecord.slice(0, 12).map(r => '<span class="chip chip-gray">' + esc(r['Kode Baru']) + ' · ' + esc(String(r['Lokasi']).trim()) + '</span>').join(' ') + (saNoRecord.length > 12 ? ' <small class="more">+' + (saNoRecord.length - 12) + ' lagi</small>' : '') + '</div><small>Gunakan tombol <b>Sinkron dari Sumber Air</b> di tabel bawah.</small>' : ''}</div></li>
+          </ul>
+          <div class="sb-kv"><div><span>Pompa aktif</span><b>${rows.filter(x => x['Status Catatan'] === 'Aktif').length}</b><small>dari ${n} catatan</small></div><div><span>Sumur ber-pompa</span><b>${saPumps.length}</b><small>di sheet Sumber Air</small></div><div><span>Status</span><b>${relOk ? 'Sinkron ✓' : 'Perlu cek'}</b><small>${relOk ? 'tidak ada selisih' : (unlinked.length + hist.length + saNoRecord.length) + ' temuan'}</small></div></div>
+        </div>
+      </div>`;
+    el.onclick = e => { const c = e.target.closest('[data-lok]'); if (!c) return; const r = RAW.sumur.rows.find(x => x[lokH] === c.dataset.lok); if (r) showDetail('sumur', r._i); };
+    requestAnimationFrame(() => { if (wils.length) drawStacked('sumur-cw', wils, stDs, 'pompa'); else noChart('sumur-cw', 'Wilayah'); });
   }
   // dipakai tab lain (Pindah Pompa): deskripsi ringkas pompa sumur untuk sebuah lokasi / kode sumur
   function sumurInfo(lokOrKode) {
