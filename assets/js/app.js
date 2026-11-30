@@ -279,7 +279,7 @@
   function onData(d) {
     const errs = [], kept = [];
     // sheet pendamping tanpa tab sendiri (tb_aktwilayah) — diproses lebih dulu agar tersedia saat tab Unit Pendukung dibangun
-    ['aktwil', 'trend'].forEach(k => {
+    ['aktwil', 'bergerak', 'trend'].forEach(k => {
       const s = d.sheets[k]; if (!s) return;
       if (s.error) { if (!(RAW[k] && RAW[k].rows.length)) { RAW[k] = s; errs.push(s.name + ' (' + k + '): ' + s.error); } else RAW[k].stale = true; return; }
       s.stale = false; RAW[k] = s;
@@ -1102,12 +1102,12 @@
 
 
   /* ---------- UNIT PENDUKUNG (tb_pendukung + tb_aktwilayah) ---------- */
-  const pendState = { wil: new Set(), jenis: new Set(), akt: new Set(), q: '' };
+  const pendState = { wil: new Set(), jenis: new Set(), akt: new Set(), div: new Set(), bjenis: new Set(), q: '' };
   const AKT_C = { Herbi: '#a78bfa', Cor: '#f59e0b', 'Air Bersih': '#38bdf8' };
   let pendCache = null;
   function pendModel(force) {
-    const P = RAW.pendukung, A = RAW.aktwil;
-    if (pendCache && !force && pendCache.P === P && pendCache.A === A) return pendCache;
+    const P = RAW.pendukung, A = RAW.aktwil, B = RAW.bergerak;
+    if (pendCache && !force && pendCache.P === P && pendCache.A === A && pendCache.B === B) return pendCache;
     const pRows = (P && !P.error && P.rows) || [], aRows = (A && !A.error && A.rows) || [];
     const ph = (P && P.headers) || [], ah = (A && A.headers) || [];
     const pWil = altKey(ph, 'Wilayah') || 'Wilayah', pJenis = altKey(ph, 'Aktivitas') || ph.find(h => /jenis|aktivitas|unit/i.test(h) && !/kode/i.test(h)) || 'Aktivitas', pKode = altKey(ph, 'Kode Unit') || ph.find(h => /kode/i.test(h)) || 'Kode Unit';
@@ -1129,7 +1129,19 @@
     const dupA = new Map(); aRows.forEach(r => { const k = (r[aKode] || '').trim(); if (k) dupA.set(k, (dupA.get(k) || 0) + 1); }); aRows.forEach(r => { if (dupA.get((r[aKode] || '').trim()) > 1) issues.push({ row: (r._row || r._i + 2), col: aKode, value: r[aKode], level: 'warn', reason: 'Kode tangki duplikat', suggest: 'Pastikan satu kode untuk satu tangki' }); });
     if (P && !P.error) { P.issues = (P.issues || []).filter(x => !x._calc); issues.filter(x => x.col === pKode || x.col === pJenis).forEach(x => { x._calc = true; x.sheet = P.name + ' › tb_pendukung'; x.id = x.value; P.issues.push(x); }); }
     if (A && !A.error) { A.issues = (A.issues || []).filter(x => !x._calc); issues.filter(x => x.col === aVol || x.col === aKode).forEach(x => { x._calc = true; x.sheet = A.name + ' › tb_aktwilayah'; x.id = x.value; A.issues.push(x); }); }
-    pendCache = { P, A, pRows, aRows, pWil, pJenis, pKode, aWil, aAkt, aKode, aVol, wil, jenis, akt, ok: !!(P && !P.error && pRows.length), okA: !!(A && !A.error && aRows.length) };
+    // tb_unitbergerak: kendaraan/unit bergerak per divisi (PG2 / OP2 / FM4) — Jenis Unit, Kode Unit, Nopol
+    const bRows = (B && !B.error && B.rows) || [], bh = (B && B.headers) || [];
+    const bDiv = altKey(bh, 'Divisi') || 'Divisi', bJenis = altKey(bh, 'Jenis Unit') || bh.find(h => /jenis/i.test(h)) || 'Jenis Unit', bKode = altKey(bh, 'Kode Unit') || bh.find(h => /kode/i.test(h)) || 'Kode Unit', bNopol = altKey(bh, 'Nopol') || bh.find(h => /nopol|plat/i.test(h)) || 'Nopol';
+    const divOrder = ['PG2', 'OP2', 'FM4'];
+    const div = [...new Set(bRows.map(r => r[bDiv]).filter(Boolean))].sort((a, b) => (divOrder.indexOf(a) + 1 || 99) - (divOrder.indexOf(b) + 1 || 99) || a.localeCompare(b));
+    const bjenis = [...new Set(bRows.map(r => r[bJenis]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id'));
+    const noNopol = v => { const t = String(v || '').trim(); return !t || /^(tidak ada|-|fada|belum|n\/a)$/i.test(t); };
+    const bIssues = [];
+    const dupB = new Map(); bRows.forEach(r => { const k = (r[bKode] || '').trim(); if (k) dupB.set(k, (dupB.get(k) || []).concat(r)); });
+    dupB.forEach((rs, k) => { if (rs.length > 1) rs.forEach(r => bIssues.push({ row: (r._row || r._i + 2), col: bKode, value: k, level: 'warn', reason: 'Kode unit bergerak tercatat ' + rs.length + '× (divisi: ' + rs.map(x => x[bDiv] || '?').join(', ') + ')', suggest: 'Sisakan satu baris per unit' })); });
+    bRows.forEach(r => { if (!noNopol(r[bNopol])) return; if (!/traktor/i.test(r[bJenis] || '')) bIssues.push({ row: (r._row || r._i + 2), col: bNopol, value: r[bNopol] || '', level: 'info', reason: 'Nopol belum diisi untuk ' + (r[bJenis] || 'unit') + ' ' + (r[bKode] || ''), suggest: 'Lengkapi nomor polisi' }); });
+    if (B && !B.error) { B.issues = (B.issues || []).filter(x => !x._calc); bIssues.forEach(x => { x._calc = true; x.sheet = B.name + ' › tb_unitbergerak'; x.id = x.value; B.issues.push(x); }); }
+    pendCache = { P, A, B, pRows, aRows, bRows, pWil, pJenis, pKode, aWil, aAkt, aKode, aVol, bDiv, bJenis, bKode, bNopol, noNopol, wil, jenis, akt, div, bjenis, ok: !!(P && !P.error && pRows.length), okA: !!(A && !A.error && aRows.length), okB: !!(B && !B.error && bRows.length) };
     return pendCache;
   }
 
@@ -1146,18 +1158,23 @@
         <div class="card"><h3>Komposisi Jenis Unit</h3><div class="chart-box"><canvas id="pend-c2"></canvas></div></div>
         <div class="card"><h3>Tangki Aktivitas per Wilayah <span class="blank-note">tb_aktwilayah</span></h3><div class="chart-box"><canvas id="pend-c3"></canvas></div></div>
         <div class="card"><h3>Rata-rata Volume Tangki (L) per Wilayah &amp; Aktivitas</h3><div class="chart-box"><canvas id="pend-c4"></canvas></div></div>
+        <div class="card"><h3>Unit Bergerak per Divisi &amp; Jenis <span class="blank-note">tb_unitbergerak</span></h3><div class="chart-box"><canvas id="pend-c5"></canvas></div></div>
+        <div class="card"><h3>Komposisi Jenis Unit Bergerak <span class="blank-note">tb_unitbergerak</span></h3><div class="chart-box"><canvas id="pend-c6"></canvas></div></div>
       </div>
       <div class="grid-2">
         <div class="card"><h3>Matriks Jenis Unit × Wilayah <span class="blank-note">tb_pendukung</span></h3><div style="overflow:auto"><table class="pipa-tbl mini-tbl" id="pend-mx1"></table></div></div>
         <div class="card"><h3>Matriks Aktivitas × Wilayah <span class="blank-note">tb_aktwilayah · liter</span></h3><div style="overflow:auto"><table class="pipa-tbl mini-tbl" id="pend-mx2"></table></div></div>
+        <div class="card"><h3>Matriks Jenis Unit Bergerak × Divisi <span class="blank-note">tb_unitbergerak</span></h3><div style="overflow:auto"><table class="pipa-tbl mini-tbl" id="pend-mx3"></table></div></div>
       </div>
       <div class="tbl-head" style="margin-top:16px"><h3>🚜 Daftar Unit Pendukung <span class="blank-note">tb_pendukung</span></h3><div class="tbl-tools"><input type="text" id="pend-q" class="pend-q" placeholder="🔍 Cari kode / jenis / wilayah" autocomplete="off"><span class="info" id="pend-info"></span></div></div>
       <div class="tbl-wrap" style="max-height:420px"><table><thead id="pend-th"></thead><tbody id="pend-tb"></tbody></table></div>
       <div class="tbl-head" style="margin-top:16px"><h3>🛢️ Daftar Tangki Aktivitas <span class="blank-note">tb_aktwilayah</span></h3><div class="tbl-tools"><span class="info" id="pend-infoA"></span></div></div>
-      <div class="tbl-wrap" style="max-height:420px"><table><thead id="pend-thA"></thead><tbody id="pend-tbA"></tbody></table></div>`;
+      <div class="tbl-wrap" style="max-height:420px"><table><thead id="pend-thA"></thead><tbody id="pend-tbA"></tbody></table></div>
+      <div class="tbl-head" style="margin-top:16px"><h3>🚚 Daftar Unit Bergerak <span class="blank-note">tb_unitbergerak · Divisi PG2 / OP2 / FM4</span></h3><div class="tbl-tools"><span class="info" id="pend-infoB"></span></div></div>
+      <div class="tbl-wrap" style="max-height:420px"><table><thead id="pend-thB"></thead><tbody id="pend-tbB"></tbody></table></div>`;
     el.onclick = e => {
       const b = e.target.closest('[data-pf]'); if (!b) return;
-      if (b.dataset.pf === 'all') { pendState.wil.clear(); pendState.jenis.clear(); pendState.akt.clear(); return renderPend(); }
+      if (b.dataset.pf === 'all') { pendState.wil.clear(); pendState.jenis.clear(); pendState.akt.clear(); pendState.div.clear(); pendState.bjenis.clear(); return renderPend(); }
       const set = pendState[b.dataset.pf], v = b.dataset.v;
       if (v === '') set.clear(); else set.has(v) ? set.delete(v) : set.add(v);
       renderPend();
@@ -1172,7 +1189,10 @@
     const wil = M.wil.filter(w => !pendState.wil.size || pendState.wil.has(w));
     const jenis = M.jenis.filter(j => !pendState.jenis.size || pendState.jenis.has(j));
     const akt = M.akt.filter(x => !pendState.akt.size || pendState.akt.has(x));
-    return { M, p, a, wil, jenis, akt };
+    const b = M.bRows.filter(r => (!pendState.div.size || pendState.div.has(r[M.bDiv])) && (!pendState.bjenis.size || pendState.bjenis.has(r[M.bJenis])));
+    const div = M.div.filter(d => !pendState.div.size || pendState.div.has(d));
+    const bjenis = M.bjenis.filter(j => !pendState.bjenis.size || pendState.bjenis.has(j));
+    return { M, p, a, b, wil, jenis, akt, div, bjenis };
   }
   const avg = (rows, k) => { const v = rows.map(r => numv(r, k)).filter(n => !isNaN(n)); return v.length ? v.reduce((x, y) => x + y, 0) / v.length : 0; };
 
@@ -1189,11 +1209,13 @@
       { l: 'Kapasitas Total (L)', v: fmt(volTot), i: '💧', c: '#06b6d4' },
       { l: 'Rata-rata Volume (L)', v: fmt(volAvg), i: '📐', c: '#6366f1' },
       { l: 'Kode Belum Final (…0000)', v: fmt(V.p.filter(r => /0{4}$/.test(r[M.pKode] || '')).length), i: '🏷️', c: '#ef4444' },
+      { l: 'Unit Bergerak', v: fmt(V.b.length), s: M.okB ? V.div.map(d => d + ' ' + V.b.filter(r => r[M.bDiv] === d).length).join(' · ') : 'tb_unitbergerak tidak terbaca', i: '🚚', c: '#f97316' },
+      { l: 'Unit Bergerak Tanpa Nopol', v: fmt(V.b.filter(r => M.noNopol(r[M.bNopol])).length), s: 'termasuk traktor (tanpa plat)', i: '🪪', c: '#64748b' },
     ];
     $('pendukung-kpis').innerHTML = kp.map(x => `<div class="kpi" style="--c:${mono(x.c)}"><div class="icon">${x.i}</div><div class="val${x.small ? ' small' : ''}">${x.v}</div><div class="lbl">${esc(x.l)}${x.s ? `<span class="kpi-sub">${esc(x.s)}</span>` : ''}</div></div>`).join('');
     const chipRow = (label, key, items) => `<div class="fgroup"><label>${label}</label><div class="pchips">${[['', 'Semua']].concat(items.map(x => [x, x])).map(([v, t]) => `<button type="button" class="pchip ${(v === '' ? !pendState[key].size : pendState[key].has(v)) ? 'on' : ''}" data-pf="${key}" data-v="${esc(v)}">${esc(t)}</button>`).join('')}</div></div>`;
-    $('pend-filters').innerHTML = chipRow('📍 Wilayah', 'wil', M.wil) + chipRow('🧩 Jenis Unit', 'jenis', M.jenis) + (M.okA ? chipRow('🛢️ Aktivitas Tangki', 'akt', M.akt) : '');
-    const act = [...pendState.wil, ...pendState.jenis, ...pendState.akt];
+    $('pend-filters').innerHTML = chipRow('📍 Wilayah', 'wil', M.wil) + chipRow('🧩 Jenis Unit', 'jenis', M.jenis) + (M.okA ? chipRow('🛢️ Aktivitas Tangki', 'akt', M.akt) : '') + (M.okB ? chipRow('🏢 Divisi (unit bergerak)', 'div', M.div) + chipRow('🚚 Jenis Unit Bergerak', 'bjenis', M.bjenis) : '');
+    const act = [...pendState.wil, ...pendState.jenis, ...pendState.akt, ...pendState.div, ...pendState.bjenis];
     $('pend-af').innerHTML = act.length ? `<span class="chip chip-blue">Filter aktif: ${act.map(esc).join(', ')}</span> <button class="btn btn-outline btn-sm" data-pf="all" data-v="">✕ Reset</button>` : '';
 
     const byWJ = w => j => V.p.filter(r => r[M.pWil] === w && r[M.pJenis] === j).length;
@@ -1204,6 +1226,10 @@
         drawStacked('pend-c3', V.wil, V.akt.map((a, i) => ({ label: a, data: V.wil.map(w => V.a.filter(r => r[M.aWil] === w && r[M.aAkt] === a).length), backgroundColor: AKT_C[a] || PALETTE[(i + 3) % PALETTE.length] })), 'tangki');
         drawGrouped('pend-c4', V.wil, V.akt.map((a, i) => ({ label: a, data: V.wil.map(w => Math.round(avg(V.a.filter(r => r[M.aWil] === w && r[M.aAkt] === a), M.aVol))), backgroundColor: AKT_C[a] || PALETTE[(i + 3) % PALETTE.length] })), 'L');
       } else { noChart('pend-c3', 'tb_aktwilayah'); noChart('pend-c4', 'tb_aktwilayah'); }
+      if (M.okB) {
+        drawStacked('pend-c5', V.div, V.bjenis.map((j, i) => ({ label: j, data: V.div.map(d => V.b.filter(r => r[M.bDiv] === d && r[M.bJenis] === j).length), backgroundColor: PALETTE[(i + 5) % PALETTE.length] })), 'unit');
+        drawChart('pend-c6', 'doughnut', count(V.b, M.bJenis).filter(x => x[0] !== '(kosong)'), 14);
+      } else { noChart('pend-c5', 'tb_unitbergerak'); noChart('pend-c6', 'tb_unitbergerak'); }
     });
 
     // matriks jenis × wilayah
@@ -1214,6 +1240,11 @@
       const cellA = rows => rows.length ? `<td class="num"><b>${fmt(rows.length)}</b> <span class="dim2">· ${fmt(avg(rows, M.aVol))} L</span></td>` : '<td class="num"><span class="dim">–</span></td>';
       $('pend-mx2').innerHTML = `<thead><tr><th>Aktivitas</th>${V.wil.map(w => `<th class="num">${esc(w)}</th>`).join('')}<th class="num tot">Total</th></tr></thead><tbody>${V.akt.map(a => `<tr><td><b>${esc(a)}</b></td>${V.wil.map(w => cellA(V.a.filter(r => r[M.aWil] === w && r[M.aAkt] === a))).join('')}${cellA(V.a.filter(r => r[M.aAkt] === a)).replace('class="num"', 'class="num tot"')}</tr>`).join('')}</tbody><tfoot><tr><td><b>Total</b></td>${V.wil.map(w => cellA(V.a.filter(r => r[M.aWil] === w))).join('')}${cellA(V.a).replace('class="num"', 'class="num tot"')}</tr></tfoot><caption style="caption-side:bottom;text-align:left;font-size:11px;color:var(--muted);padding-top:6px">Format sel: jumlah tangki · rata-rata volume (liter)</caption>`;
     } else $('pend-mx2').innerHTML = '<tbody><tr><td class="empty">tb_aktwilayah tidak terbaca</td></tr></tbody>';
+    // matriks jenis unit bergerak × divisi
+    if (M.okB) {
+      const byDJ = (d, j) => V.b.filter(r => r[M.bDiv] === d && r[M.bJenis] === j).length;
+      $('pend-mx3').innerHTML = `<thead><tr><th>Jenis Unit</th>${V.div.map(d => `<th class="num">${esc(d)}</th>`).join('')}<th class="num tot">Total</th></tr></thead><tbody>${V.bjenis.map(j => `<tr><td><b>${esc(j)}</b></td>${V.div.map(d => cellN(byDJ(d, j))).join('')}<td class="num tot">${fmt(V.b.filter(r => r[M.bJenis] === j).length)}</td></tr>`).join('')}</tbody><tfoot><tr><td><b>Total</b></td>${V.div.map(d => `<td class="num"><b>${fmt(V.b.filter(r => r[M.bDiv] === d).length)}</b></td>`).join('')}<td class="num tot"><b>${fmt(V.b.length)}</b></td></tr></tfoot>`;
+    } else $('pend-mx3').innerHTML = '<tbody><tr><td class="empty">tb_unitbergerak tidak terbaca</td></tr></tbody>';
     renderPendList();
   }
 
@@ -1229,6 +1260,12 @@
       $('pend-tbA').innerHTML = ar.map(r => `<tr>${ah.map(h => { const n = h === M.aVol ? numv(r, M.aVol) : NaN; const fl = r._flag && r._flag[h]; return `<td class="${h === M.aVol ? 'num' : ''}${fl ? ' bad' : ''}" ${fl ? `title="${esc(fl.reason)}"` : ''}>${h === M.aVol && !isNaN(n) ? fmt(n) : esc(r[h] ?? '')}</td>`; }).join('')}</tr>`).join('') || `<tr><td colspan="${ah.length}" class="empty">Tidak ada data</td></tr>`;
       $('pend-infoA').textContent = `${fmt(ar.length)} dari ${fmt(M.aRows.length)} tangki · total ${fmt(sum(ar, M.aVol))} L`;
     }
+    if (M.okB) {
+      const bh = M.B.headers, br = q ? V.b.filter(r => bh.some(h => String(r[h] || '').toLowerCase().includes(q))) : V.b;
+      $('pend-thB').innerHTML = '<tr><th>#</th>' + bh.map(h => `<th>${esc(h === 'NO' ? 'No (sheet)' : h)}</th>`).join('') + '</tr>';
+      $('pend-tbB').innerHTML = br.map((r, i) => `<tr>${[i + 1, ...bh.map(h => r[h])].map((v, j) => { const h = bh[j - 1]; const fl = h && r._flag && r._flag[h]; const warn = h === M.bNopol && M.noNopol(v); return `<td class="${fl ? 'bad' : warn ? 'cell-warn' : ''}" ${fl ? `title="${esc(fl.reason)}"` : warn ? 'title="Nopol belum diisi"' : ''}>${h === M.bDiv && v ? `<span class="chip ${v === 'PG2' ? 'chip-green' : v === 'OP2' ? 'chip-blue' : 'chip-amber'}">${esc(v)}</span>` : (warn && !v ? '<span class="dim">—</span>' : esc(v ?? ''))}</td>`; }).join('')}</tr>`).join('') || `<tr><td colspan="${bh.length + 1}" class="empty">Tidak ada data</td></tr>`;
+      $('pend-infoB').textContent = `${fmt(br.length)} dari ${fmt(M.bRows.length)} unit bergerak · ${M.div.map(d => d + ' ' + fmt(br.filter(r => r[M.bDiv] === d).length)).join(' · ')}`;
+    } else { if ($('pend-tbB')) $('pend-tbB').innerHTML = '<tr><td class="empty">tb_unitbergerak tidak terbaca</td></tr>'; }
   }
 
   function renderPendResume() {
@@ -1238,7 +1275,8 @@
     const top = count(M.pRows, M.pJenis).filter(x => x[0] !== '(kosong)').slice(0, 5);
     el.innerHTML = `
       <div class="ov-pipa-top"><div><div class="big" style="color:#84cc16">${fmt(M.pRows.length)}</div><div class="lbl">Unit pendukung · ${M.wil.length} wilayah · ${M.jenis.length} jenis</div></div>
-        <div><div class="big" style="color:#14b8a6;font-size:24px">${fmt(M.aRows.length)} <span style="font-size:12px;font-weight:600;color:var(--muted)">tangki</span></div><div class="lbl">Rata-rata ${fmt(avg(M.aRows, M.aVol))} L · total ${fmt(sum(M.aRows, M.aVol))} L</div></div></div>
+        <div><div class="big" style="color:#14b8a6;font-size:24px">${fmt(M.aRows.length)} <span style="font-size:12px;font-weight:600;color:var(--muted)">tangki</span></div><div class="lbl">Rata-rata ${fmt(avg(M.aRows, M.aVol))} L · total ${fmt(sum(M.aRows, M.aVol))} L</div></div>
+        <div><div class="big" style="color:#f97316;font-size:24px">${fmt(M.bRows.length)} <span style="font-size:12px;font-weight:600;color:var(--muted)">unit bergerak</span></div><div class="lbl">${M.okB ? M.div.map(d => d + ' ' + M.bRows.filter(r => r[M.bDiv] === d).length).join(' · ') + ' · ' + M.bjenis.length + ' jenis' : 'tb_unitbergerak tidak terbaca'}</div></div></div>
       <div class="ov-pipa-grid"><div class="chart-box" style="height:220px"><canvas id="ov-pend-chart"></canvas></div><div style="overflow:auto">
       <table class="mini-tbl"><thead><tr><th>Wilayah</th><th class="num">Unit</th>${top.map(t => `<th class="num" title="${esc(t[0])}">${esc(t[0].replace(/^Tangki /, 'T. ').replace(/^Trailer /, 'Tr. ').replace(/^Bak Trailer /, 'Bak Tr. '))}</th>`).join('')}<th class="num">Tangki</th><th class="num">Ø Vol (L)</th></tr></thead>
       <tbody>${M.wil.map(w => { const pr = M.pRows.filter(r => r[M.pWil] === w), ar = M.aRows.filter(r => r[M.aWil] === w); return `<tr><td><b>${esc(w)}</b></td><td class="num"><b>${fmt(pr.length)}</b></td>${top.map(t => `<td class="num">${fmt(pr.filter(r => r[M.pJenis] === t[0]).length) || '<span class="dim">–</span>'}</td>`).join('')}<td class="num">${fmt(ar.length)}</td><td class="num">${ar.length ? fmt(avg(ar, M.aVol)) : '–'}</td></tr>`; }).join('')}</tbody>
@@ -1390,6 +1428,7 @@
   function updateIssues() {
     ISSUES = [];
     if (RAW.aktwil && !RAW.aktwil.error) (RAW.aktwil.issues || []).forEach(x => ISSUES.push({ ...x, key: 'pendukung' }));
+    if (RAW.bergerak && !RAW.bergerak.error) (RAW.bergerak.issues || []).forEach(x => ISSUES.push({ ...x, key: 'pendukung' }));
     Object.keys(CONFIG).forEach(k => {
       (RAW[k].issues || []).forEach(x => ISSUES.push({ ...x, key: k }));
       // header kolom yang dipakai filter/chart/KPI tidak ditemukan → peringatan terlihat (bukan hanya console)

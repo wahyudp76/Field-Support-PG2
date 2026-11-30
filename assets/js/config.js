@@ -27,6 +27,7 @@ window.APP_CONFIG = {
     // Sheet "Unit Pendukung" berisi 2 tabel berdampingan → dibaca sebagai 2 key (block = regex header penanda blok)
     pendukung: { name: 'Unit Pendukung',   endHeader: null, block: '^kode\\s*unit$' },  // tb_pendukung: Wilayah, Aktivitas(jenis unit), Kode Unit
     aktwil:    { name: 'Unit Pendukung',   endHeader: null, block: '^volume' },          // tb_aktwilayah: No, Wilayah, Aktivitas, Kode, Volume
+    bergerak:  { name: 'Unit Pendukung',   endHeader: null, block: '^nopol$' },          // tb_unitbergerak: NO, Divisi, Jenis Unit, Kode Unit, Nopol (unit bergerak/kendaraan per divisi)
     // tb_trend: riwayat jumlah unit terpasang per tanggal (diisi otomatis Apps Script: trigger harian + saat Sync/Pasang/Tarik) → grafik trend Overview & Detail
     trend:     { name: 'Trend Terpasang',  endHeader: 'Waktu Catat', keyHeader: 'Tanggal' }
   },
