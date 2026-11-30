@@ -464,3 +464,46 @@ button,.btn,.tab,.ms-btn,.chip[data-f],.pager button{touch-action:manipulation;-
 
 .row-fada td{opacity:.62;text-decoration:none}
 .row-fada:hover td{opacity:1}
+
+/* ===== tab Unit Pendukung (redesign) ===== */
+.pend-hero{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:18px}
+.pend-card{text-align:left;font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--border);border-left:4px solid var(--c);border-radius:var(--radius);padding:16px 18px;cursor:pointer;transition:.2s;position:relative;display:flex;flex-direction:column;gap:4px}
+.pend-card:hover{border-color:var(--c);box-shadow:0 6px 18px rgba(15,23,42,.08);transform:translateY(-1px)}
+.pend-card.on{background:linear-gradient(135deg,color-mix(in srgb,var(--c) 12%,var(--panel)),var(--panel) 70%);border-color:var(--c);box-shadow:0 0 0 2px color-mix(in srgb,var(--c) 35%,transparent)}
+.pend-card .pc-head{display:flex;justify-content:space-between;align-items:center}
+.pend-card .pc-ico{font-size:22px;line-height:1}
+.pend-card .pc-note{font-size:10.5px;color:var(--muted);background:var(--panel2);border:1px solid var(--border);border-radius:999px;padding:2px 8px;font-weight:600;letter-spacing:.2px}
+.pend-card .pc-val{font-size:30px;font-weight:800;color:var(--g900);letter-spacing:-.02em;line-height:1.05;font-variant-numeric:tabular-nums;margin-top:6px}
+.pend-card .pc-lbl{font-size:11.5px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);font-weight:700}
+.pend-card .pc-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;margin-top:10px;padding-top:10px;border-top:1px dashed var(--border)}
+.pend-card .pc-stats div{min-width:0}
+.pend-card .pc-stats b{display:block;font-size:13px;color:var(--g900);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pend-card .pc-stats span{display:block;font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pend-card .pc-stats .warn b{color:#b45309}.pend-card .pc-stats .muted b{color:var(--muted)}
+.pend-card .pc-cta{margin-top:10px;font-size:11.5px;font-weight:700;color:var(--c)}
+.pend-card.on .pc-cta{color:var(--muted)}
+.pend-sec{display:none}.pend-sec.show{display:block;animation:fadeIn .25s ease}
+@keyframes fadeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.pend-toolbar{display:flex;gap:14px;align-items:flex-start;justify-content:space-between;background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin-bottom:10px;flex-wrap:wrap}
+.pend-filters{display:flex;gap:18px 28px;flex-wrap:wrap;flex:1 1 520px}
+.pend-filters .fgroup{min-width:0}
+.pend-filters label{display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);font-weight:700;margin-bottom:6px}
+.pend-actions{display:flex;gap:8px;align-items:center;flex:0 1 360px;margin-left:auto}
+.pend-actions .pend-q{flex:1;min-width:180px}
+.pend-row{display:grid;gap:14px;margin-bottom:14px}
+.pend-row.charts2{grid-template-columns:3fr 2fr}
+.pend-row.data2{grid-template-columns:2fr 3fr;align-items:start}
+.pend-row .card{margin:0;min-width:0}
+.pend-row .chart-box{height:300px}
+.mx-wrap{overflow:auto}
+.mx-foot{font-size:11px;color:var(--muted);margin-top:8px}
+.list-card h3{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.list-card h3 .info{font-size:11.5px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--muted)}
+.list-card .pend-list{max-height:520px;overflow:auto;border:1px solid var(--border);border-radius:10px}
+.list-card .pend-list table{min-width:420px}
+.list-card .pend-list thead th{position:sticky;top:0;background:var(--panel2);z-index:1}
+.pend-list td.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px}
+.pend-list td.dim{color:var(--muted)}
+.pipa-tbl tfoot td{background:var(--panel2);font-weight:700;border-top:2px solid var(--border)}
+@media(max-width:1100px){.pend-row.charts2,.pend-row.data2{grid-template-columns:1fr}}
+@media(max-width:860px){.pend-hero{grid-template-columns:1fr}.pend-card .pc-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.pend-actions{flex:1 1 100%;margin-left:0}.pend-row .chart-box{height:260px}}
