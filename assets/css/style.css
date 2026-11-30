@@ -251,7 +251,6 @@ td.cell-warn{color:#9b3b3b;font-weight:700}
   #view-overview .ov-pipa-card{grid-column:1/-1}
 }
 @media(min-width:1500px){
-  #ov-kpis{grid-template-columns:repeat(10,minmax(0,1fr))}
   #view-overview .grid-2{grid-template-columns:1fr 1fr;align-items:stretch}
   #view-overview .ov-pipa-card{grid-column:auto}
   #view-overview .ov-pipa-grid{grid-template-columns:minmax(220px,.9fr) minmax(0,1.3fr)}
