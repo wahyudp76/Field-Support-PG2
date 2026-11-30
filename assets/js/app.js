@@ -871,37 +871,61 @@
   /* ---------- overview ---------- */
   function renderOverview() {
     const d = RAW.detail?.rows || [], s = RAW.sumber?.rows || [], m = RAW.mesin?.rows || [], ir = RAW.irrigator?.rows || [];
-    const k = [
-      { l: 'Unit Terpasang', v: fmt(d.length), i: '🚜', c: '#f59e0b', t: 'detail' },
-      { l: 'Wilayah Aktif', v: uniq(d, altKey(RAW.detail?.headers || [], 'Wil') || 'Wil').length, i: '📍', c: '#38bdf8', t: 'detail' },
-      { l: 'Total Sumber Air', v: fmt(s.length), i: '🌊', c: '#a78bfa', t: 'sumber' },
-      { l: 'Lebung', v: fmt(s.filter(x => isTrue(x['Jenis Sumber Air'], /reservoir|lebung/i)).length), i: '🏞️', c: '#14b8a6', t: 'sumber' },
-      { l: 'Deep Well', v: fmt(s.filter(x => isTrue(x['Jenis Sumber Air'], /deep|sumur/i)).length), i: '🕳️', c: '#f59e0b', t: 'sumber' },
-      { l: 'Pompa Sumur Bor Aktif', v: fmt((RAW.sumur && !RAW.sumur.error ? RAW.sumur.rows : []).filter(x => x['Status Catatan'] === 'Aktif').length), i: '🛢️', c: '#0ea5e9', t: 'sumur' },
-      { l: 'Total Mesin', v: fmt(m.length), i: '⚙️', c: '#ec4899', t: 'mesin' },
-      { l: 'Total Irrigator', v: fmt(ir.length), i: '💦', c: '#06b6d4', t: 'irrigator' },
-      { l: 'Volume Air Real (m³)', v: fmt(sum(s, 'Volume Real Ukur (Overflow Terbuka)')), i: '📏', c: '#6366f1', t: 'sumber' },
-      { l: 'Total Pipa (batang)', v: fmt(pipaModel().grand), i: '🔩', c: '#f97316', t: 'pipa' },
-      { l: 'Unit Pendukung', v: fmt((RAW.pendukung && !RAW.pendukung.error ? RAW.pendukung.rows : []).length), i: '🚜', c: '#84cc16', t: 'pendukung' },
+    const su = RAW.sumur && !RAW.sumur.error ? RAW.sumur.rows : [];
+    const wilH = altKey(RAW.detail?.headers || [], 'Wil') || 'Wil', tglH = altKey(RAW.detail?.headers || [], 'Tanggal') || 'Tanggal';
+    const isAW = w => /^AW(0[89]|1[0-5])$/i.test(String(w || '').trim());
+    const d30 = Date.now() - 30 * 864e5, recent = d.filter(r => /^\d{4}-\d{2}-\d{2}/.test(r[tglH] || '') && new Date(r[tglH]).getTime() >= d30).length;
+    const nAW = d.filter(r => isAW(r[wilH])).length, nWil = uniq(d, wilH).length;
+    const lebung = s.filter(x => isTrue(x['Jenis Sumber Air'], /reservoir|lebung/i)).length, deep = s.filter(x => isTrue(x['Jenis Sumber Air'], /deep|sumur/i)).length, adaPompa = s.filter(x => /deep|sumur|bor/i.test(x['Jenis Sumber Air'] || '') && /ada/i.test(x['Pompa'] || '')).length, pg2 = s.filter(x => /^pg\s*2$/i.test(String(x['PG'] || '').trim())).length;
+    const vol = sum(s, 'Volume Real Ukur (Overflow Terbuka)');
+    const suAkt = su.filter(x => x['Status Catatan'] === 'Aktif').length, suOver = su.filter(x => Number(x['Hari Sejak Maintenance']) > 180).length, suPipa = avgStr(su, 'Jumlah Pipa Kolom (Batang)'), suBekas = su.filter(x => Number(x['Komponen Bekas/Repair']) > 0).length;
+    const PM = pipaModel(), poor = (PM.cond.Poor || 0) + (PM.cond.Reject || 0);
+    const kond = arr => { const c = count(arr, 'Kondisi Komponen'); const g = k => (c.find(x => x[0] === k) || [0, 0])[1]; return { A: g('A'), B: g('B'), C: g('C'), none: g('(kosong)') }; };
+    const mK = kond(m), iK = kond(ir), st = (arr, re) => arr.filter(x => isTrue(x['Status'], re)).length;
+    const mPas = st(m, /terpasang/i), mSby = st(m, /standby/i), iPas = st(ir, /terpasang/i), iRsk = st(ir, /rusak/i), iSby = st(ir, /standby/i);
+    const PD = pendModel(), bAct = PD.bRows.filter(r => !PD.isFada(r[PD.bNopol])).length, tVol = PD.okA ? PD.aRows.reduce((a, r) => { const n = numv(r, PD.aVol); return a + (isNaN(n) ? 0 : n); }, 0) : 0;
+    const card = x => `<button type="button" class="pend-card ov-card" style="--c:${mono(x.c)}" data-t="${x.t}" title="Buka tab ${esc(x.l)}">
+        <div class="pc-head"><span class="pc-ico">${x.i}</span><span class="pc-note">${esc(x.note || '')}</span></div>
+        <div class="pc-val">${x.v}</div><div class="pc-lbl">${esc(x.l)}</div>
+        <div class="pc-stats">${x.st.map(([b, l, cls]) => `<div class="${cls || ''}"><b>${b}</b><span>${esc(l)}</span></div>`).join('')}</div>
+        <div class="pc-cta">Buka tab ${esc(x.l)} →</div></button>`;
+    const K1 = [
+      { l: 'Unit Terpasang', v: fmt(d.length), i: '🚜', c: '#b8893a', t: 'detail', note: 'Detail Terpasang', st: [[fmt(nAW), 'di AW08–AW15'], [fmt(nWil), 'wilayah aktif'], [fmt(recent), 'dipasang 30 hari terakhir', recent ? '' : 'muted'], [fmt(d.length - nAW), 'BANANA / GUAVA / lainnya', 'muted']] },
+      { l: 'Sumber Air', v: fmt(s.length), i: '🌊', c: '#6b94c2', t: 'sumber', note: pg2 ? 'PG2 ' + fmt(pg2) + ' titik' : 'semua PG', st: [[fmt(lebung), 'lebung / reservoir'], [fmt(deep), 'deep well'], [fmt(adaPompa), 'sumur ada pompa'], [fmt(vol) + ' m³', 'volume real ukur']] },
+      { l: 'Sumur Bor', v: fmt(suAkt), i: '🛢️', c: '#5b9aa0', t: 'sumur', note: fmt(su.length) + ' catatan', st: [[suPipa === '–' ? '–' : suPipa + ' btg', 'rata-rata pipa kolom'], [fmt(suBekas), 'pakai komponen bekas', suBekas ? 'warn' : ''], [fmt(suOver), 'maintenance > 180 hari', suOver ? 'warn' : ''], [fmt(adaPompa - suAkt > 0 ? adaPompa - suAkt : 0), 'ber-pompa tanpa catatan', adaPompa - suAkt > 0 ? 'warn' : 'muted']] },
+      { l: 'Pipa', v: fmt(PM.grand), i: '🔩', c: '#7a6a99', t: 'pipa', note: 'batang · ' + PM.places.length + ' penempatan', st: [[fmt(PM.cond.Good || 0), 'baik'], [fmt(PM.cond.Average || 0), 'cukup'], [fmt(poor), 'buruk / afkir', poor ? 'warn' : ''], [PM.grand ? Math.round(poor / PM.grand * 100) + '%' : '–', 'porsi buruk/afkir', 'muted']] },
     ];
-    $('ov-kpis').innerHTML = k.map(x => `<div class="kpi link" style="--c:${mono(x.c)}" data-t="${x.t}" title="Buka tab"><div class="icon">${x.i}</div><div class="val">${x.v}</div><div class="lbl">${x.l}</div></div>`).join('');
+    const K2 = [
+      { l: 'Mesin', v: fmt(m.length), i: '⚙️', c: '#b25454', t: 'mesin', note: fmt(uniq(m, 'Asal Mesin').length) + ' asal mesin', st: [[fmt(mPas), 'terpasang'], [fmt(mSby), 'standby'], [fmt(mK.A), 'kondisi A (baik)'], [fmt(mK.B + mK.C), 'kondisi B / C', (mK.B + mK.C) ? 'warn' : '']] },
+      { l: 'Irrigator', v: fmt(ir.length), i: '💦', c: '#5f9f78', t: 'irrigator', note: fmt(uniq(ir, 'WILAYAH').length) + ' wilayah', st: [[fmt(iPas), 'terpasang'], [fmt(iSby), 'standby'], [fmt(iRsk), 'rusak', iRsk ? 'warn' : ''], [fmt(iK.B + iK.C), 'kondisi B / C', (iK.B + iK.C) ? 'warn' : '']] },
+      { l: 'Unit Pendukung', v: fmt(PD.pRows.length), i: '🚛', c: '#94a3b8', t: 'pendukung', note: PD.wil.length + ' wilayah · ' + PD.jenis.length + ' jenis', st: [[fmt(PD.aRows.length), 'tangki air'], [tVol ? fmt(tVol) + ' L' : '–', 'kapasitas tangki'], [fmt(bAct), 'unit bergerak aktif'], [fmt(PD.bRows.length - bAct), 'dilelang (FADA)', 'muted']] },
+    ];
+    $('ov-kpis').innerHTML = K1.map(card).join('');
+    $('ov-kpis2').innerHTML = K2.map(card).join('');
     requestAnimationFrame(() => {
       const nz = a => a.filter(x => x[0] !== '(kosong)');
-      drawChart('ov-c1', 'bar', nz(count(d, altKey(RAW.detail?.headers || [], 'Wil') || 'Wil')).sort((a, b) => String(a[0]).localeCompare(String(b[0]), 'id', { numeric: true })));
+      const wils = nz(count(d, wilH)).map(x => x[0]).sort((a, b) => String(a).localeCompare(String(b), 'id', { numeric: true }));
+      const jen = nz(count(d, 'Jenis Engine')).map(x => x[0]);
+      if (wils.length && jen.length) drawStacked('ov-c1', wils, jen.map((j, i) => ({ label: j, data: wils.map(w => d.filter(r => r[wilH] === w && r['Jenis Engine'] === j).length), backgroundColor: PALETTE[(i + 1) % PALETTE.length] })), 'unit');
+      else drawChart('ov-c1', 'bar', nz(count(d, wilH)));
       drawChart('ov-c2', 'doughnut', nz(count(d, 'Jenis Engine')));
       drawChart('ov-c3', 'doughnut', nz(count(s, 'Jenis Sumber Air')));
-      drawChart('ov-c4', 'doughnut', nz(count(ir, 'Status')), 12, { Terpasang: '#22c55e', Rusak: '#ef4444' });
+      drawChart('ov-c4', 'doughnut', nz(count(ir, 'Status')), 12, { Terpasang: '#5f9f78', Standby: '#6b94c2', Rusak: '#b25454' });
       renderTrend('ov');
       renderTimeline();
     });
-    const wil = count(d, altKey(RAW.detail?.headers || [], 'Wil') || 'Wil').filter(x => x[0] !== '(kosong)').slice(0, 10), mx = wil[0]?.[1] || 1;
-    $('ov-wil').innerHTML = wil.map(([w, n]) => `<li><b>${esc(w)}</b><div class="bar"><span style="width:${n / mx * 100}%"></span></div><span>${n} unit</span></li>`).join('') || '<li class="empty">Belum ada data</li>';
-    const lbl = { '(kosong)': 'Belum dinilai', A: 'Kondisi A — Baik', B: 'Kondisi B — Perlu Perhatian', C: 'Kondisi C — Perlu Perbaikan' };
-    const li = (label, arr) => `<li class="sub"><b>${label}</b></li>` + count(arr, 'Kondisi Komponen').sort().map(([c, n]) => `<li><span class="chip ${c === 'A' ? 'chip-green' : c === 'B' ? 'chip-amber' : 'chip-red'}">${c}</span><span style="flex:1;margin-left:10px">${lbl[c] || c}</span><b>${n}</b></li>`).join('');
-    $('ov-kondisi').innerHTML = li('⚙️ Mesin', m) + li('💦 Irrigator', ir);
+    const wil = count(d, wilH).filter(x => x[0] !== '(kosong)').slice(0, 12), mx = wil[0]?.[1] || 1;
+    $('ov-wil').innerHTML = wil.map(([w, n], i) => `<li><em>${i + 1}</em><b>${esc(w)}</b><div class="sb-bar"><span style="width:${n / mx * 100}%;background:${isAW(w) ? '#6b94c2' : '#b8893a'}"></span></div><span>${n}</span></li>`).join('') || '<li class="empty">Belum ada data</li>';
+    const segRow = (label, total, parts) => `<div class="ov-kd"><div class="ov-kd-h"><b>${label}</b><span>${fmt(total)} unit</span></div><div class="sb-seg">${parts.filter(p => p[1]).map(p => `<i style="flex:${p[1]};background:${p[2]}" title="${esc(p[0])}: ${p[1]}"></i>`).join('')}</div><div class="ov-kd-l">${parts.map(p => `<span><i style="background:${p[2]}"></i>${esc(p[0])} <b>${fmt(p[1])}</b></span>`).join('')}</div></div>`;
+    $('ov-kondisi').innerHTML =
+      segRow('⚙️ Mesin — kondisi komponen', m.length, [['A · Baik', mK.A, '#5f9f78'], ['B · Perlu perhatian', mK.B, '#d4b06a'], ['C · Perlu perbaikan', mK.C, '#b25454'], ['Belum dinilai', mK.none, '#e5e7eb']]) +
+      segRow('⚙️ Mesin — status', m.length, [['Terpasang', mPas, '#5f9f78'], ['Standby', mSby, '#6b94c2'], ['Lainnya', m.length - mPas - mSby, '#cbd5e1']]) +
+      segRow('💦 Irrigator — kondisi komponen', ir.length, [['A · Baik', iK.A, '#5f9f78'], ['B · Perlu perhatian', iK.B, '#d4b06a'], ['C · Perlu perbaikan', iK.C, '#b25454'], ['Belum dinilai', iK.none, '#e5e7eb']]) +
+      segRow('💦 Irrigator — status', ir.length, [['Terpasang', iPas, '#5f9f78'], ['Standby', iSby, '#6b94c2'], ['Rusak', iRsk, '#b25454'], ['Lainnya', ir.length - iPas - iSby - iRsk, '#cbd5e1']]);
     renderPipaResume();
     renderPendResume();
   }
+  $('ov-kpis2').addEventListener('click', e => { const c = e.target.closest('[data-t]'); if (c) switchTab(c.dataset.t); });
   $('ov-kpis').addEventListener('click', e => { const c = e.target.closest('[data-t]'); if (c) switchTab(c.dataset.t); });
 
 
