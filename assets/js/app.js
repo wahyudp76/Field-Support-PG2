@@ -1102,7 +1102,7 @@
 
 
   /* ---------- UNIT PENDUKUNG (tb_pendukung + tb_aktwilayah) ---------- */
-  const pendState = { wil: new Set(), jenis: new Set(), akt: new Set(), div: new Set(), bjenis: new Set(), q: '' };
+  const pendState = { wil: new Set(), jenis: new Set(), akt: new Set(), div: new Set(), bjenis: new Set(), bstat: new Set(), q: '' };
   const AKT_C = { Herbi: '#a78bfa', Cor: '#f59e0b', 'Air Bersih': '#38bdf8' };
   let pendCache = null;
   function pendModel(force) {
@@ -1135,13 +1135,16 @@
     const divOrder = ['PG2', 'OP2', 'FM4'];
     const div = [...new Set(bRows.map(r => r[bDiv]).filter(Boolean))].sort((a, b) => (divOrder.indexOf(a) + 1 || 99) - (divOrder.indexOf(b) + 1 || 99) || a.localeCompare(b));
     const bjenis = [...new Set(bRows.map(r => r[bJenis]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id'));
-    const noNopol = v => { const t = String(v || '').trim(); return !t || /^(tidak ada|-|fada|belum|n\/a)$/i.test(t); };
+    // Nopol "FADA" = unit sudah DILELANG / DIJUAL (usang) → status Dilelang, bukan nopol kosong
+    const isFada = v => /^fada$/i.test(String(v || '').trim());
+    const bStat = r => isFada(r[bNopol]) ? 'Dilelang (FADA)' : 'Aktif';
+    const noNopol = v => { const t = String(v || '').trim(); return !t || /^(tidak ada|-|belum|n\/a)$/i.test(t); };
     const bIssues = [];
     const dupB = new Map(); bRows.forEach(r => { const k = (r[bKode] || '').trim(); if (k) dupB.set(k, (dupB.get(k) || []).concat(r)); });
     dupB.forEach((rs, k) => { if (rs.length > 1) rs.forEach(r => bIssues.push({ row: (r._row || r._i + 2), col: bKode, value: k, level: 'warn', reason: 'Kode unit bergerak tercatat ' + rs.length + '× (divisi: ' + rs.map(x => x[bDiv] || '?').join(', ') + ')', suggest: 'Sisakan satu baris per unit' })); });
-    bRows.forEach(r => { if (!noNopol(r[bNopol])) return; if (!/traktor/i.test(r[bJenis] || '')) bIssues.push({ row: (r._row || r._i + 2), col: bNopol, value: r[bNopol] || '', level: 'info', reason: 'Nopol belum diisi untuk ' + (r[bJenis] || 'unit') + ' ' + (r[bKode] || ''), suggest: 'Lengkapi nomor polisi' }); });
+    bRows.forEach(r => { if (isFada(r[bNopol]) || !noNopol(r[bNopol])) return; if (!/traktor/i.test(r[bJenis] || '')) bIssues.push({ row: (r._row || r._i + 2), col: bNopol, value: r[bNopol] || '', level: 'info', reason: 'Nopol belum diisi untuk ' + (r[bJenis] || 'unit') + ' ' + (r[bKode] || ''), suggest: 'Lengkapi nomor polisi' }); });
     if (B && !B.error) { B.issues = (B.issues || []).filter(x => !x._calc); bIssues.forEach(x => { x._calc = true; x.sheet = B.name + ' › tb_unitbergerak'; x.id = x.value; B.issues.push(x); }); }
-    pendCache = { P, A, B, pRows, aRows, bRows, pWil, pJenis, pKode, aWil, aAkt, aKode, aVol, bDiv, bJenis, bKode, bNopol, noNopol, wil, jenis, akt, div, bjenis, ok: !!(P && !P.error && pRows.length), okA: !!(A && !A.error && aRows.length), okB: !!(B && !B.error && bRows.length) };
+    pendCache = { P, A, B, pRows, aRows, bRows, pWil, pJenis, pKode, aWil, aAkt, aKode, aVol, bDiv, bJenis, bKode, bNopol, noNopol, isFada, bStat, bstat: ['Aktif', 'Dilelang (FADA)'], wil, jenis, akt, div, bjenis, ok: !!(P && !P.error && pRows.length), okA: !!(A && !A.error && aRows.length), okB: !!(B && !B.error && bRows.length) };
     return pendCache;
   }
 
@@ -1174,7 +1177,7 @@
       <div class="tbl-wrap" style="max-height:420px"><table><thead id="pend-thB"></thead><tbody id="pend-tbB"></tbody></table></div>`;
     el.onclick = e => {
       const b = e.target.closest('[data-pf]'); if (!b) return;
-      if (b.dataset.pf === 'all') { pendState.wil.clear(); pendState.jenis.clear(); pendState.akt.clear(); pendState.div.clear(); pendState.bjenis.clear(); return renderPend(); }
+      if (b.dataset.pf === 'all') { pendState.wil.clear(); pendState.jenis.clear(); pendState.akt.clear(); pendState.div.clear(); pendState.bjenis.clear(); pendState.bstat.clear(); return renderPend(); }
       const set = pendState[b.dataset.pf], v = b.dataset.v;
       if (v === '') set.clear(); else set.has(v) ? set.delete(v) : set.add(v);
       renderPend();
@@ -1189,7 +1192,7 @@
     const wil = M.wil.filter(w => !pendState.wil.size || pendState.wil.has(w));
     const jenis = M.jenis.filter(j => !pendState.jenis.size || pendState.jenis.has(j));
     const akt = M.akt.filter(x => !pendState.akt.size || pendState.akt.has(x));
-    const b = M.bRows.filter(r => (!pendState.div.size || pendState.div.has(r[M.bDiv])) && (!pendState.bjenis.size || pendState.bjenis.has(r[M.bJenis])));
+    const b = M.bRows.filter(r => (!pendState.div.size || pendState.div.has(r[M.bDiv])) && (!pendState.bjenis.size || pendState.bjenis.has(r[M.bJenis])) && (!pendState.bstat.size || pendState.bstat.has(M.bStat(r))));
     const div = M.div.filter(d => !pendState.div.size || pendState.div.has(d));
     const bjenis = M.bjenis.filter(j => !pendState.bjenis.size || pendState.bjenis.has(j));
     return { M, p, a, b, wil, jenis, akt, div, bjenis };
@@ -1209,13 +1212,14 @@
       { l: 'Kapasitas Total (L)', v: fmt(volTot), i: '💧', c: '#06b6d4' },
       { l: 'Rata-rata Volume (L)', v: fmt(volAvg), i: '📐', c: '#6366f1' },
       { l: 'Kode Belum Final (…0000)', v: fmt(V.p.filter(r => /0{4}$/.test(r[M.pKode] || '')).length), i: '🏷️', c: '#ef4444' },
-      { l: 'Unit Bergerak', v: fmt(V.b.length), s: M.okB ? V.div.map(d => d + ' ' + V.b.filter(r => r[M.bDiv] === d).length).join(' · ') : 'tb_unitbergerak tidak terbaca', i: '🚚', c: '#f97316' },
-      { l: 'Unit Bergerak Tanpa Nopol', v: fmt(V.b.filter(r => M.noNopol(r[M.bNopol])).length), s: 'termasuk traktor (tanpa plat)', i: '🪪', c: '#64748b' },
+      { l: 'Unit Bergerak Aktif', v: fmt(V.b.filter(r => !M.isFada(r[M.bNopol])).length), s: M.okB ? V.div.map(d => d + ' ' + V.b.filter(r => r[M.bDiv] === d && !M.isFada(r[M.bNopol])).length).join(' · ') : 'tb_unitbergerak tidak terbaca', i: '🚚', c: '#f97316' },
+      { l: 'Dilelang / Dijual (FADA)', v: fmt(V.b.filter(r => M.isFada(r[M.bNopol])).length), s: 'unit usang, sudah keluar dari armada', i: '🏷️', c: '#94a3b8' },
+      { l: 'Aktif Tanpa Nopol', v: fmt(V.b.filter(r => !M.isFada(r[M.bNopol]) && M.noNopol(r[M.bNopol])).length), s: 'termasuk traktor (tanpa plat)', i: '🪪', c: '#64748b' },
     ];
     $('pendukung-kpis').innerHTML = kp.map(x => `<div class="kpi" style="--c:${mono(x.c)}"><div class="icon">${x.i}</div><div class="val${x.small ? ' small' : ''}">${x.v}</div><div class="lbl">${esc(x.l)}${x.s ? `<span class="kpi-sub">${esc(x.s)}</span>` : ''}</div></div>`).join('');
     const chipRow = (label, key, items) => `<div class="fgroup"><label>${label}</label><div class="pchips">${[['', 'Semua']].concat(items.map(x => [x, x])).map(([v, t]) => `<button type="button" class="pchip ${(v === '' ? !pendState[key].size : pendState[key].has(v)) ? 'on' : ''}" data-pf="${key}" data-v="${esc(v)}">${esc(t)}</button>`).join('')}</div></div>`;
-    $('pend-filters').innerHTML = chipRow('📍 Wilayah', 'wil', M.wil) + chipRow('🧩 Jenis Unit', 'jenis', M.jenis) + (M.okA ? chipRow('🛢️ Aktivitas Tangki', 'akt', M.akt) : '') + (M.okB ? chipRow('🏢 Divisi (unit bergerak)', 'div', M.div) + chipRow('🚚 Jenis Unit Bergerak', 'bjenis', M.bjenis) : '');
-    const act = [...pendState.wil, ...pendState.jenis, ...pendState.akt, ...pendState.div, ...pendState.bjenis];
+    $('pend-filters').innerHTML = chipRow('📍 Wilayah', 'wil', M.wil) + chipRow('🧩 Jenis Unit', 'jenis', M.jenis) + (M.okA ? chipRow('🛢️ Aktivitas Tangki', 'akt', M.akt) : '') + (M.okB ? chipRow('🏢 Divisi (unit bergerak)', 'div', M.div) + chipRow('🚚 Jenis Unit Bergerak', 'bjenis', M.bjenis) + chipRow('🏷️ Status Unit Bergerak', 'bstat', M.bstat) : '');
+    const act = [...pendState.wil, ...pendState.jenis, ...pendState.akt, ...pendState.div, ...pendState.bjenis, ...pendState.bstat];
     $('pend-af').innerHTML = act.length ? `<span class="chip chip-blue">Filter aktif: ${act.map(esc).join(', ')}</span> <button class="btn btn-outline btn-sm" data-pf="all" data-v="">✕ Reset</button>` : '';
 
     const byWJ = w => j => V.p.filter(r => r[M.pWil] === w && r[M.pJenis] === j).length;
@@ -1263,8 +1267,8 @@
     if (M.okB) {
       const bh = M.B.headers, br = q ? V.b.filter(r => bh.some(h => String(r[h] || '').toLowerCase().includes(q))) : V.b;
       $('pend-thB').innerHTML = '<tr><th>#</th>' + bh.map(h => `<th>${esc(h === 'NO' ? 'No (sheet)' : h)}</th>`).join('') + '</tr>';
-      $('pend-tbB').innerHTML = br.map((r, i) => `<tr>${[i + 1, ...bh.map(h => r[h])].map((v, j) => { const h = bh[j - 1]; const fl = h && r._flag && r._flag[h]; const warn = h === M.bNopol && M.noNopol(v); return `<td class="${fl ? 'bad' : warn ? 'cell-warn' : ''}" ${fl ? `title="${esc(fl.reason)}"` : warn ? 'title="Nopol belum diisi"' : ''}>${h === M.bDiv && v ? `<span class="chip ${v === 'PG2' ? 'chip-green' : v === 'OP2' ? 'chip-blue' : 'chip-amber'}">${esc(v)}</span>` : (warn && !v ? '<span class="dim">—</span>' : esc(v ?? ''))}</td>`; }).join('')}</tr>`).join('') || `<tr><td colspan="${bh.length + 1}" class="empty">Tidak ada data</td></tr>`;
-      $('pend-infoB').textContent = `${fmt(br.length)} dari ${fmt(M.bRows.length)} unit bergerak · ${M.div.map(d => d + ' ' + fmt(br.filter(r => r[M.bDiv] === d).length)).join(' · ')}`;
+      $('pend-tbB').innerHTML = br.map((r, i) => `<tr class="${M.isFada(r[M.bNopol]) ? 'row-fada' : ''}">${[i + 1, ...bh.map(h => r[h])].map((v, j) => { const h = bh[j - 1]; const fl = h && r._flag && r._flag[h]; const fada = h === M.bNopol && M.isFada(v), warn = h === M.bNopol && !fada && M.noNopol(v); return `<td class="${fl ? 'bad' : warn ? 'cell-warn' : ''}" ${fl ? `title="${esc(fl.reason)}"` : warn ? 'title="Nopol belum diisi"' : fada ? 'title="FADA = unit sudah dilelang / dijual (usang)"' : ''}>${fada ? '<span class="chip chip-gray">🏷️ FADA · dilelang/dijual</span>' : h === M.bDiv && v ? `<span class="chip ${v === 'PG2' ? 'chip-green' : v === 'OP2' ? 'chip-blue' : 'chip-amber'}">${esc(v)}</span>` : (warn && !v ? '<span class="dim">—</span>' : esc(v ?? ''))}</td>`; }).join('')}</tr>`).join('') || `<tr><td colspan="${bh.length + 1}" class="empty">Tidak ada data</td></tr>`;
+      $('pend-infoB').textContent = `${fmt(br.length)} dari ${fmt(M.bRows.length)} unit bergerak · ${M.div.map(d => d + ' ' + fmt(br.filter(r => r[M.bDiv] === d).length)).join(' · ')} · ${fmt(br.filter(r => M.isFada(r[M.bNopol])).length)} dilelang (FADA)`;
     } else { if ($('pend-tbB')) $('pend-tbB').innerHTML = '<tr><td class="empty">tb_unitbergerak tidak terbaca</td></tr>'; }
   }
 
@@ -1276,7 +1280,7 @@
     el.innerHTML = `
       <div class="ov-pipa-top"><div><div class="big" style="color:#84cc16">${fmt(M.pRows.length)}</div><div class="lbl">Unit pendukung · ${M.wil.length} wilayah · ${M.jenis.length} jenis</div></div>
         <div><div class="big" style="color:#14b8a6;font-size:24px">${fmt(M.aRows.length)} <span style="font-size:12px;font-weight:600;color:var(--muted)">tangki</span></div><div class="lbl">Rata-rata ${fmt(avg(M.aRows, M.aVol))} L · total ${fmt(sum(M.aRows, M.aVol))} L</div></div>
-        <div><div class="big" style="color:#f97316;font-size:24px">${fmt(M.bRows.length)} <span style="font-size:12px;font-weight:600;color:var(--muted)">unit bergerak</span></div><div class="lbl">${M.okB ? M.div.map(d => d + ' ' + M.bRows.filter(r => r[M.bDiv] === d).length).join(' · ') + ' · ' + M.bjenis.length + ' jenis' : 'tb_unitbergerak tidak terbaca'}</div></div></div>
+        <div><div class="big" style="color:#f97316;font-size:24px">${fmt(M.bRows.filter(r => !M.isFada(r[M.bNopol])).length)} <span style="font-size:12px;font-weight:600;color:var(--muted)">unit bergerak aktif</span></div><div class="lbl">${M.okB ? M.div.map(d => d + ' ' + M.bRows.filter(r => r[M.bDiv] === d && !M.isFada(r[M.bNopol])).length).join(' · ') + ' · ' + fmt(M.bRows.filter(r => M.isFada(r[M.bNopol])).length) + ' dilelang (FADA)' : 'tb_unitbergerak tidak terbaca'}</div></div></div>
       <div class="ov-pipa-grid"><div class="chart-box" style="height:220px"><canvas id="ov-pend-chart"></canvas></div><div style="overflow:auto">
       <table class="mini-tbl"><thead><tr><th>Wilayah</th><th class="num">Unit</th>${top.map(t => `<th class="num" title="${esc(t[0])}">${esc(t[0].replace(/^Tangki /, 'T. ').replace(/^Trailer /, 'Tr. ').replace(/^Bak Trailer /, 'Bak Tr. '))}</th>`).join('')}<th class="num">Tangki</th><th class="num">Ø Vol (L)</th></tr></thead>
       <tbody>${M.wil.map(w => { const pr = M.pRows.filter(r => r[M.pWil] === w), ar = M.aRows.filter(r => r[M.aWil] === w); return `<tr><td><b>${esc(w)}</b></td><td class="num"><b>${fmt(pr.length)}</b></td>${top.map(t => `<td class="num">${fmt(pr.filter(r => r[M.pJenis] === t[0]).length) || '<span class="dim">–</span>'}</td>`).join('')}<td class="num">${fmt(ar.length)}</td><td class="num">${ar.length ? fmt(avg(ar, M.aVol)) : '–'}</td></tr>`; }).join('')}</tbody>

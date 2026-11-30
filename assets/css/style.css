@@ -461,3 +461,6 @@ button,.btn,.tab,.ms-btn,.chip[data-f],.pager button{touch-action:manipulation;-
 .ov-tl-kpis div.down b{color:#b84a4a}
 .chart-empty small{display:block;font-size:11px;margin-top:4px;opacity:.85}
 @media(max-width:720px){.trend-card .tr-ctl{margin-left:0;width:100%}.trend-card .tr-scope{flex:1 1 100%;max-width:none}}
+
+.row-fada td{opacity:.62;text-decoration:none}
+.row-fada:hover td{opacity:1}
