@@ -29,7 +29,10 @@ window.APP_CONFIG = {
     aktwil:    { name: 'Unit Pendukung',   endHeader: null, block: '^volume' },          // tb_aktwilayah: No, Wilayah, Aktivitas, Kode, Volume
     bergerak:  { name: 'Unit Pendukung',   endHeader: null, block: '^nopol$' },          // tb_unitbergerak: NO, Divisi, Jenis Unit, Kode Unit, Nopol (unit bergerak/kendaraan per divisi)
     // tb_trend: riwayat jumlah unit terpasang per tanggal (diisi otomatis Apps Script: trigger harian + saat Sync/Pasang/Tarik) → grafik trend Overview & Detail
-    trend:     { name: 'Trend Terpasang',  endHeader: 'Waktu Catat', keyHeader: 'Tanggal' }
+    trend:     { name: 'Trend Terpasang',  endHeader: 'Waktu Catat', keyHeader: 'Tanggal' },
+    // Riwayat unit (timeline): log otomatis Apps Script setiap Pasang/Pindah/Tarik/Tukar (sheet dibuat otomatis) + log pindah pompa sumur
+    log:       { name: 'Log Perpindahan',  endHeader: 'Keterangan', keyHeader: 'Kode Engine', optional: true },
+    logpompa:  { name: 'Log Pompa Sumur',  endHeader: 'Keterangan', keyHeader: 'Kode Sumur', optional: true }
   },
 
   // Tulis-balik ke spreadsheet (tombol "Pindah Unit"): URL Web App Apps Script dari apps-script/Code.gs.

@@ -177,6 +177,7 @@
     },
     pipa: { title: 'Inventaris Pipa', icon: '🔩', custom: 'pipa', filters: [], kpis: [], charts: [] },
     pendukung: { title: 'Unit Pendukung', icon: '🚜', custom: 'pendukung', filters: [], kpis: [], charts: [] },
+    riwayat:   { title: 'Riwayat Unit', icon: '🕘', custom: 'riwayat', filters: [], kpis: [], charts: [] },
     irrigator: {
       title: 'Inventaris Irrigator', icon: '💦',
       freezeUntil: 'WILAYAH',
@@ -274,8 +275,9 @@
   function onData(d) {
     const errs = [], kept = [];
     // sheet pendamping tanpa tab sendiri (tb_aktwilayah) — diproses lebih dulu agar tersedia saat tab Unit Pendukung dibangun
-    ['aktwil', 'bergerak', 'trend'].forEach(k => {
+    ['aktwil', 'bergerak', 'trend', 'log', 'logpompa'].forEach(k => {
       const s = d.sheets[k]; if (!s) return;
+      if (s.error && APP_CONFIG.sheets[k].optional) { if (!(RAW[k] && RAW[k].rows.length)) RAW[k] = { key: k, name: s.name, headers: [], rows: [], missing: true }; return; } // sheet log belum dibuat → kosong tanpa peringatan
       if (s.error) { if (!(RAW[k] && RAW[k].rows.length)) { RAW[k] = s; errs.push(s.name + ' (' + k + '): ' + s.error); } else RAW[k].stale = true; return; }
       s.stale = false; RAW[k] = s;
     });
@@ -332,6 +334,7 @@
     if (data.error) { el.innerHTML = `<div class="alert">⚠️ Sheet "<b>${esc(data.name)}</b>" gagal dimuat: ${esc(data.error)}</div>`; return; }
     if (cfg.custom === 'pipa') return buildPipa();
     if (cfg.custom === 'pendukung') return buildPend();
+    if (cfg.custom === 'riwayat') return buildHist();
     // hancurkan chart lama milik tab ini (canvas akan dibuat ulang)
     Object.keys(charts).forEach(id => { if (id.startsWith(k + '-')) { try { charts[id].destroy(); } catch (e) {} delete charts[id]; } });
     const filters = [...new Set(cfg.filters.map(f => altKey(data.headers, f)).filter(Boolean))];
@@ -458,10 +461,11 @@
 
   /* ---------- render tab ---------- */
   function renderView(k) {
-    if (!RAW[k] || RAW[k].error || !($(k + '-kpis') || (k === 'pendukung' && $('pend-hero')))) return;
+    if (!RAW[k] || RAW[k].error || !($(k + '-kpis') || (k === 'pendukung' && $('pend-hero')) || (k === 'riwayat' && $('hist-hero')))) return;
     dirty[k] = false;
     if (CONFIG[k].custom === 'pipa') return renderPipa();
     if (CONFIG[k].custom === 'pendukung') return renderPend();
+    if (CONFIG[k].custom === 'riwayat') return renderHist();
     const cfg = CONFIG[k], rows = filtered(k), s = state[k], headers = viewHeaders(k);
 
     $(k + '-kpis').innerHTML = cfg.kpis.map(x => `<div class="kpi" style="--c:${mono(x.c)}"><div class="icon">${x.icon}</div><div class="val">${x.fn(rows)}</div><div class="lbl">${x.label}</div>${x.sub && x.sub(rows) ? `<div class="sub">${esc(x.sub(rows))}</div>` : ''}</div>`).join('');
@@ -572,7 +576,10 @@
     $('modalTitle').textContent = CONFIG[k].icon + ' ' + title;
     const editBar = k === 'detail' && window.FSEdit ? `<div class="kv edit-bar"><span>Pindahkan unit ini ke lokasi lain — perubahan langsung ditulis ke sheet <b>Detail Terpasang</b> (butuh PIN).</span><button class="btn btn-outline" type="button" onclick="FSEdit.swap(${r._i}, this.dataset.k)" data-k="${esc(String(r['Kode Engine'] || '') + '|' + String(r['Lokasi'] || '') + '|' + (r._row || r._i + 2))}" title="Tukar engine/irigator dengan lokasi lain, atau ganti dengan unit standby">🔁 Tukar Unit</button><button class="btn btn-primary" type="button" onclick="FSEdit.open(${r._i}, this.dataset.k)" data-k="${esc(String(r['Kode Engine'] || '') + '|' + String(r['Lokasi'] || '') + '|' + (r._row || r._i + 2))}">✏️ Pindah Unit</button></div>` : '';
     const pumpBar = k === 'sumber' && window.FSEdit && /deep|sumur|bor/i.test(r['Jenis Sumber Air'] || '') ? `<div class="kv edit-bar"><span>Pompa: <b>${esc(r['Pompa'] || 'belum diisi')}</b> — pindahkan pompa ke sumur lain atau ubah kondisinya; ditulis ke kolom <b>Pompa</b> sheet <b>Sumber Air</b> (butuh PIN).</span><button class="btn btn-primary" type="button" onclick="FSEdit.pump('${esc(String(r['Kode Baru'] || '')).replace(/'/g, '')}')">🔄 Pindah Pompa Sumur</button></div>` : '';
-    $('modalBody').innerHTML = editBar + pumpBar + RAW[k].headers.map(h => { const fl = r._flag && r._flag[h]; return `<div class="kv" ${fl ? 'style="outline:1px solid #f59e0b"' : ''}><b>${esc(h)}${fl ? ' ⚠️' : ''}</b>${cell(k, h, r[h], r)}${fl ? `<div style="font-size:11px;color:#f59e0b;margin-top:4px">${esc(fl.reason)}<br>${esc(fl.suggest)}</div>` : ''}</div>`; }).join('');
+    const hCode = k === 'detail' ? (r['Kode Engine'] || r['Kode Irigator'] || r['Lokasi']) : k === 'mesin' ? r['Kode Unit'] : k === 'irrigator' ? (r['KODE UNIT'] || r['Kode Unit']) : k === 'sumber' ? (r['Kode Baru'] || r['Lokasi']) : k === 'sumur' ? (r['Kode Sumur'] || r['LOKASI']) : '';
+    const hN = hCode && histModel().byCode.get(String(hCode).trim().toUpperCase()); const histBar = hCode ? `<div class="kv hist-bar"><span>🕘 Riwayat perpindahan <b>${esc(hCode)}</b>${hN && hN.length ? ` — ${fmt(hN.length)} kejadian tercatat, terakhir ${histDate(hN[0].t)}` : ' — belum ada kejadian tercatat'}${k === 'detail' && r['Kode Irigator'] && r['Kode Engine'] ? ` · irrigator ${esc(r['Kode Irigator'])}` : ''}</span><span class="hist-bar-btns"><button type="button" class="btn btn-outline" onclick="showHistory('${esc(hCode)}',{k:'${k}',i:${r._i}})">🕘 Lihat timeline</button>${k === 'detail' && r['Kode Irigator'] && r['Kode Engine'] ? `<button type="button" class="btn btn-outline" onclick="showHistory('${esc(r['Kode Irigator'])}',{k:'${k}',i:${r._i}})">💦 ${esc(r['Kode Irigator'])}</button>` : ''}</span></div>` : '';
+    $('modalBody').onclick = null;
+    $('modalBody').innerHTML = editBar + pumpBar + histBar + RAW[k].headers.map(h => { const fl = r._flag && r._flag[h]; return `<div class="kv" ${fl ? 'style="outline:1px solid #f59e0b"' : ''}><b>${esc(h)}${fl ? ' ⚠️' : ''}</b>${cell(k, h, r[h], r)}${fl ? `<div style="font-size:11px;color:#f59e0b;margin-top:4px">${esc(fl.reason)}<br>${esc(fl.suggest)}</div>` : ''}</div>`; }).join('');
     $('modal').classList.add('show');
   }
   window.closeModal = () => $('modal').classList.remove('show');
@@ -1631,7 +1638,199 @@
   window.addEventListener('appinstalled', () => { toast('Aplikasi berhasil dipasang ✔'); const b = $('installBtn'); if (b) b.style.display = 'none'; });
 
   /* ---------- jembatan untuk modul edit (edit.js) ---------- */
-  window.__FS = { RAW, loadData, toast, esc, fmt, sumurInfo, showDetail, switchTab, closeModal: () => window.closeModal && window.closeModal(),
+  /* =====================================================================
+     RIWAYAT UNIT (timeline) — sumber: sheet "Log Perpindahan" (Pasang/Pindah/Tarik/Tukar, ditulis otomatis Apps Script)
+     + "Log Pompa Sumur" (pindah pompa). Tidak ada rekonstruksi ke belakang: hanya kejadian yang tercatat di log.
+     ===================================================================== */
+  const HT = { // jenis kejadian
+    PASANG: { l: 'Pasang', i: '➕', c: '#5f9f78' }, PINDAH: { l: 'Pindah', i: '➡️', c: '#6b94c2' }, TARIK: { l: 'Tarik ke Bengkel', i: '🔧', c: '#b25454' },
+    TUKAR: { l: 'Tukar Unit', i: '🔁', c: '#b8893a' }, POMPA: { l: 'Pompa Sumur', i: '🛢️', c: '#5b9aa0' }, KOREKSI: { l: 'Koreksi Data', i: '✏️', c: '#8b8fa3' }
+  };
+  const histState = { q: '', types: new Set(), days: 0, wil: '', built: 0 };
+  function parseWaktu(v) {
+    const s = String(v || '').trim(); if (!s) return null;
+    let m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+    if (m) return new Date(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0));
+    m = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+    if (m) return new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0));
+    const d = new Date(s); return isNaN(d) ? null : d;
+  }
+  const up = v => String(v || '').trim().toUpperCase();
+  function histModel(force) {
+    const L = RAW.log, P = RAW.logpompa, key = (L ? L.rows.length : 0) + ':' + (P ? P.rows.length : 0) + ':' + (RAW.detail ? RAW.detail.rows.length : 0);
+    if (!force && histModel._m && histModel._m.key === key) return histModel._m;
+    const ev = [];
+    (L && !L.error ? L.rows : []).forEach(r => {
+      const t = parseWaktu(r['Waktu']); const fromL = up(r['Lokasi Lama']), toL0 = String(r['Lokasi Baru'] || '').trim(), toL = up(toL0);
+      let type = 'PINDAH', tag = '';
+      if (fromL === 'PASANG BARU') type = 'PASANG';
+      else if (toL === 'TARIK KE BENGKEL') type = 'TARIK';
+      else if (/\(.+\)$/.test(toL0)) { type = 'TUKAR'; tag = toL0.replace(/^.*\((.+)\)$/, '$1'); }
+      else if (fromL && fromL === toL.replace(/\s+/g, '')) type = 'KOREKSI';
+      const kaNew = String(r['Kode Air Baru'] || '').replace(/\s*\(rumus\)\s*$/i, '');
+      ev.push({ t, ts: t ? t.getTime() : 0, user: r['Pengguna'] || '', type, tag, eng: up(r['Kode Engine']), irr: up(r['Kode Irigator']), row: r['Baris'],
+        from: { lok: type === 'PASANG' ? '' : fromL, wil: r['Wil Lama'] || '', ka: r['Kode Air Lama'] || '' },
+        to: { lok: type === 'TARIK' ? '' : (type === 'TUKAR' ? up(toL0.replace(/\s*\(.+\)$/, '')) : toL), wil: r['Wil Baru'] || '', ka: kaNew, sa: r['Sumber Air Baru'] || '' },
+        ket: String(r['Keterangan'] || '').replace(/^\s*\|\s*/, ''), src: 'Log Perpindahan', _r: r._row });
+    });
+    (P && !P.error ? P.rows : []).forEach(r => {
+      const t = parseWaktu(r['Waktu']);
+      ev.push({ t, ts: t ? t.getTime() : 0, user: r['Pengguna'] || '', type: 'POMPA', tag: String(r['Aksi'] || ''), eng: '', irr: '', pump: [up(r['Pompa Lama']), up(r['Pompa Baru'])].filter(Boolean), row: r['Baris'],
+        from: { lok: '', wil: '', ka: r['Pompa Lama'] || '' }, to: { lok: up(r['Lokasi']), wil: '', ka: r['Pompa Baru'] || '', sa: r['Kode Sumur'] || '' }, ket: String(r['Keterangan'] || ''), src: 'Log Pompa Sumur', _r: r._row });
+    });
+    ev.sort((a, b) => b.ts - a.ts);
+    ev.forEach((e, i) => { e.id = i; e.wils = [e.from.wil, e.to.wil].filter(Boolean); e.codes = [e.eng, e.irr, e.from.lok, e.to.lok].concat(e.pump || []).filter(Boolean); e._s = (e.codes.join(' ') + ' ' + e.user + ' ' + e.ket + ' ' + e.tag + ' ' + HT[e.type].l).toLowerCase(); });
+    // indeks per kode unit / lokasi
+    const byCode = new Map(); ev.forEach(e => e.codes.forEach(c => { if (!byCode.has(c)) byCode.set(c, []); byCode.get(c).push(e); }));
+    const m = { key, ev, byCode, missing: !!(L && L.missing) && !!(P && P.missing), wils: [...new Set(ev.flatMap(e => e.wils))].sort() };
+    histModel._m = m; return m;
+  }
+  // status unit saat ini (dari Detail Terpasang / Mesin / Irrigator / Sumber Air)
+  function unitNow(code) {
+    code = up(code); const out = { code, kind: '', det: null, mesin: null, irr: null, sumber: null };
+    const D = RAW.detail && !RAW.detail.error ? RAW.detail.rows : [];
+    out.det = D.find(r => up(r['Kode Engine']) === code) || D.find(r => up(r['Kode Irigator']) === code) || null;
+    if (RAW.mesin && !RAW.mesin.error) out.mesin = RAW.mesin.rows.find(r => up(r['Kode Unit']) === code) || null;
+    if (RAW.irrigator && !RAW.irrigator.error) out.irr = RAW.irrigator.rows.find(r => up(r['KODE UNIT'] || r['Kode Unit']) === code) || null;
+    if (out.mesin) out.kind = 'mesin'; else if (out.irr) out.kind = 'irrigator';
+    if (!out.kind) { const S = RAW.sumber && !RAW.sumber.error ? RAW.sumber.rows : []; out.sumber = S.find(r => up(r['Kode Baru']) === code) || S.find(r => up(r['Lokasi']).replace(/\s+/g, '') === code && r['PG'] === 'PG2') || null; if (out.sumber) out.kind = 'lokasi'; else if (!out.det) { if (D.some(r => up(r['Lokasi']) === code)) out.kind = 'lokasi'; } }
+    if (!out.kind && out.det) out.kind = up(out.det['Kode Engine']) === code ? 'mesin' : 'irrigator';
+    if (out.kind === 'lokasi') out.det = D.find(r => up(r['Lokasi']) === code) || null;
+    return out;
+  }
+  const histDate = t => t ? t.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '–';
+  const histTime = t => t ? t.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '';
+  const daysAgo = t => t ? Math.max(0, Math.floor((Date.now() - t.getTime()) / 864e5)) : null;
+  const codeChip = c => c ? `<a class="hist-code" data-code="${esc(c)}" title="Riwayat ${esc(c)}">${esc(c)}</a>` : '';
+  function evTitle(e, focus) {
+    const f = up(focus);
+    const who = e.type === 'POMPA' ? '' : [e.eng ? codeChip(e.eng) : '', e.irr ? codeChip(e.irr) : ''].filter(Boolean).join(' <span class="muted">+</span> ');
+    if (e.type === 'PASANG') return `${who} dipasang di ${codeChip(e.to.lok)}${e.to.wil ? ` <span class="hist-wil">${esc(e.to.wil)}</span>` : ''}`;
+    if (e.type === 'TARIK') return `${who} ditarik ke bengkel dari ${codeChip(e.from.lok)}${e.from.wil ? ` <span class="hist-wil">${esc(e.from.wil)}</span>` : ''}`;
+    if (e.type === 'TUKAR') return `${who} — ${esc(e.tag || 'tukar unit')} di ${codeChip(e.to.lok)}`;
+    if (e.type === 'POMPA') return `${esc(e.tag || 'Pompa sumur')} ${codeChip(e.to.lok)}${e.to.sa ? ' <span class="muted">' + esc(e.to.sa) + '</span>' : ''}${e.from.ka || e.to.ka ? `: <b>${esc(e.from.ka || '–')}</b> → <b>${esc(e.to.ka || '–')}</b>` : ''}`;
+    if (e.type === 'KOREKSI') return `${who} data titik ${codeChip(e.to.lok)} dikoreksi${e.from.wil !== e.to.wil ? ` (Wil ${esc(e.from.wil || '–')} → ${esc(e.to.wil || '–')})` : ''}`;
+    return `${who} dipindah ${codeChip(e.from.lok)}${e.from.wil && e.from.wil !== e.to.wil ? ` <span class="hist-wil">${esc(e.from.wil)}</span>` : ''} → ${codeChip(e.to.lok)}${e.to.wil ? ` <span class="hist-wil">${esc(e.to.wil)}</span>` : ''}`;
+  }
+  function evMeta(e) {
+    const parts = [];
+    if (e.type !== 'POMPA' && (e.from.ka || e.to.ka) && e.type !== 'TARIK') parts.push('Kode air ' + (e.from.ka && e.from.ka !== e.to.ka ? esc(e.from.ka) + ' → ' : '') + esc(e.to.ka || '–') + (e.to.sa ? ' (' + esc(e.to.sa) + ')' : ''));
+    if (e.type === 'TARIK' && e.from.ka) parts.push('Kode air sebelumnya ' + esc(e.from.ka));
+    if (e.ket) parts.push(esc(e.ket));
+    if (e.user) parts.push('oleh ' + esc(e.user.replace(/@.*/, '')));
+    if (e.row) parts.push('baris ' + esc(e.row));
+    return parts.join(' · ');
+  }
+  function evItem(e, focus) {
+    const h = HT[e.type];
+    return `<li class="hist-item" style="--c:${h.c}"><span class="hist-dot">${h.i}</span><div class="hist-body"><div class="hist-top"><span class="hist-type">${h.l}</span><span class="hist-when">${histDate(e.t)} ${histTime(e.t)}</span></div><div class="hist-title">${evTitle(e, focus)}</div><div class="hist-meta">${evMeta(e)}</div></div></li>`;
+  }
+  function timelineHTML(list, focus, limit) {
+    if (!list.length) return '<div class="empty">Belum ada kejadian tercatat</div>';
+    const show = limit ? list.slice(0, limit) : list; const groups = [];
+    show.forEach(e => { const k = e.t ? e.t.toLocaleDateString('id-ID', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }) : 'Tanpa tanggal'; const g = groups[groups.length - 1]; if (g && g.k === k) g.items.push(e); else groups.push({ k, items: [e] }); });
+    return groups.map(g => `<div class="hist-day"><div class="hist-dayhead">${esc(g.k)} <span>${g.items.length} kejadian</span></div><ul class="hist-list">${g.items.map(e => evItem(e, focus)).join('')}</ul></div>`).join('') +
+      (limit && list.length > limit ? `<div class="hist-more"><button type="button" class="btn btn-outline" id="hist-more" data-n="${limit}">Tampilkan ${fmt(Math.min(100, list.length - limit))} kejadian lagi (${fmt(list.length - limit)} tersisa)</button></div>` : '');
+  }
+  function histFiltered() {
+    const M = histModel(), q = histState.q, cut = histState.days ? Date.now() - histState.days * 864e5 : 0;
+    return M.ev.filter(e => (!histState.types.size || histState.types.has(e.type)) && (!cut || e.ts >= cut) && (!histState.wil || e.wils.includes(histState.wil)) && (!q || e._s.includes(q)));
+  }
+  function buildHist() {
+    const el = $('view-riwayat'); if (!el) return;
+    el.innerHTML = `
+      <div class="pend-hero hist-hero" id="hist-hero"></div>
+      <div class="pend-toolbar hist-toolbar">
+        <div class="hist-search"><label>🔍 Cari unit / lokasi</label><input type="search" class="pend-q" id="hist-q" placeholder="Kode engine, irrigator, lokasi, pengguna… (mis. SPC0090, 157J)" value="${esc(histState.q)}"></div>
+        <div class="hist-ctl"><label>Jenis kejadian</label><div class="hist-types" id="hist-types">${Object.keys(HT).map(k => `<button type="button" class="chip chip-gray hist-tbtn ${histState.types.has(k) ? 'on' : ''}" data-t="${k}" style="--c:${HT[k].c}">${HT[k].i} ${HT[k].l}</button>`).join('')}</div></div>
+        <div class="hist-ctl"><label>Periode</label><select id="hist-days">${[[0, 'Semua'], [7, '7 hari terakhir'], [30, '30 hari terakhir'], [90, '90 hari terakhir'], [365, '1 tahun terakhir']].map(([v, l]) => `<option value="${v}" ${histState.days === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+        <div class="hist-ctl"><label>Wilayah</label><select id="hist-wil"><option value="">Semua</option></select></div>
+        <div class="hist-ctl hist-reset"><label>&nbsp;</label><button type="button" class="btn btn-outline" id="hist-clear">Reset</button></div>
+      </div>
+      <div class="hist-grid">
+        <div class="card hist-main"><h3>Linimasa kejadian <span class="muted" id="hist-count"></span></h3><div id="hist-timeline"></div></div>
+        <div class="hist-side">
+          <div class="card"><h3>Unit paling sering berpindah</h3><div id="hist-rank"></div></div>
+          <div class="card"><h3>Titik paling sering berganti unit</h3><div id="hist-rank-lok"></div></div>
+          <div class="card"><h3>Aktivitas per bulan</h3><div id="hist-month"></div></div>
+        </div>
+      </div>`;
+    $('hist-q').oninput = debounce(() => { histState.q = $('hist-q').value.toLowerCase().trim(); renderHist(); }, 200);
+    $('hist-types').onclick = e => { const b = e.target.closest('.hist-tbtn'); if (!b) return; const t = b.dataset.t; histState.types.has(t) ? histState.types.delete(t) : histState.types.add(t); b.classList.toggle('on'); renderHist(); };
+    $('hist-days').onchange = () => { histState.days = +$('hist-days').value; renderHist(); };
+    $('hist-wil').onchange = () => { histState.wil = $('hist-wil').value; renderHist(); };
+    $('hist-clear').onclick = () => { histState.q = ''; histState.types.clear(); histState.days = 0; histState.wil = ''; buildHist(); renderHist(); };
+    el.onclick = e => {
+      const c = e.target.closest('.hist-code'); if (c) { showHistory(c.dataset.code); return; }
+      const m = e.target.closest('#hist-more'); if (m) { histState.limit = (+m.dataset.n || 60) + 100; renderHist(); return; }
+      const k = e.target.closest('.hist-kpi'); if (k && k.dataset.t) { const t = k.dataset.t; histState.types.clear(); if (t !== 'ALL') histState.types.add(t); el.querySelectorAll('.hist-tbtn').forEach(b => b.classList.toggle('on', histState.types.has(b.dataset.t))); renderHist(); }
+    };
+  }
+  function renderHist() {
+    const el = $('view-riwayat'); if (!el || !$('hist-hero')) return;
+    const M = histModel(), rows = histFiltered(), all = M.ev;
+    $('badge-riwayat').textContent = fmt(all.length);
+    // hero KPI
+    const d30 = all.filter(e => e.ts >= Date.now() - 30 * 864e5).length, last = all[0];
+    const cnt = t => all.filter(e => e.type === t).length;
+    const kpi = (t, v, l, note, st) => `<button type="button" class="pend-card hist-kpi ${(t === 'ALL' ? !histState.types.size : histState.types.size === 1 && histState.types.has(t)) ? 'on' : ''}" data-t="${t}" style="--c:${t === 'ALL' ? '#4b5563' : HT[t].c}"><div class="pc-head"><span class="pc-ico">${t === 'ALL' ? '🕘' : HT[t].i}</span><span class="pc-note">${esc(note)}</span></div><div class="pc-val">${v}</div><div class="pc-lbl">${esc(l)}</div><div class="pc-stats">${st.map(([b, l2, cls]) => `<div class="${cls || ''}"><b>${b}</b><span>${esc(l2)}</span></div>`).join('')}</div></button>`;
+    const units = new Set(all.flatMap(e => [e.eng, e.irr].filter(Boolean))).size;
+    $('hist-hero').innerHTML = M.missing && !all.length
+      ? `<div class="alert" style="grid-column:1/-1">ℹ️ Sheet <b>Log Perpindahan</b> belum ada di spreadsheet — sheet ini dibuat otomatis oleh Apps Script saat pertama kali ada aksi Pasang / Pindah / Tarik / Tukar dari dashboard. Riwayat akan muncul setelah itu.</div>`
+      : kpi('ALL', fmt(all.length), 'Total kejadian tercatat', last ? 'terakhir ' + histDate(last.t) : 'belum ada', [[fmt(d30), '30 hari terakhir'], [fmt(units), 'unit terlibat'], [fmt(cnt('POMPA')), 'pindah pompa sumur', cnt('POMPA') ? '' : 'muted'], [fmt(cnt('KOREKSI')), 'koreksi data', 'muted']])
+        + kpi('PASANG', fmt(cnt('PASANG')), 'Pemasangan', 'unit dipasang', [[fmt(all.filter(e => e.type === 'PASANG' && e.ts >= Date.now() - 30 * 864e5).length), '30 hari terakhir'], [fmt(new Set(all.filter(e => e.type === 'PASANG').map(e => e.to.lok)).size), 'titik berbeda']])
+        + kpi('PINDAH', fmt(cnt('PINDAH')), 'Perpindahan', 'antar titik', [[fmt(all.filter(e => e.type === 'PINDAH' && e.ts >= Date.now() - 30 * 864e5).length), '30 hari terakhir'], [fmt(all.filter(e => e.type === 'PINDAH' && e.from.wil && e.to.wil && e.from.wil !== e.to.wil).length), 'lintas wilayah']])
+        + kpi('TARIK', fmt(cnt('TARIK')), 'Tarik ke bengkel', 'unit ditarik', [[fmt(all.filter(e => e.type === 'TARIK' && e.ts >= Date.now() - 30 * 864e5).length), '30 hari terakhir'], [fmt(cnt('TUKAR')), 'tukar unit', cnt('TUKAR') ? '' : 'muted']]);
+    // wil options
+    const wsel = $('hist-wil'); if (wsel.options.length <= 1) M.wils.forEach(w => { const o = document.createElement('option'); o.value = w; o.textContent = w; wsel.appendChild(o); }); wsel.value = histState.wil;
+    $('hist-count').textContent = rows.length === all.length ? `· ${fmt(all.length)} kejadian` : `· ${fmt(rows.length)} dari ${fmt(all.length)} kejadian`;
+    $('hist-timeline').innerHTML = timelineHTML(rows, '', histState.limit || 60);
+    // ranking unit (engine/irrigator) berdasarkan kejadian PINDAH+TARIK+PASANG dalam filter periode/wil
+    const base = all.filter(e => (!histState.days || e.ts >= Date.now() - histState.days * 864e5) && (!histState.wil || e.wils.includes(histState.wil)));
+    const rank = (keyFn, label) => { const m = new Map(); base.forEach(e => keyFn(e).forEach(c => { if (!c) return; const o = m.get(c) || { n: 0, last: 0, types: {} }; o.n++; o.last = Math.max(o.last, e.ts); o.types[e.type] = (o.types[e.type] || 0) + 1; m.set(c, o); })); const arr = [...m.entries()].sort((a, b) => b[1].n - a[1].n || b[1].last - a[1].last).slice(0, 10); const mx = Math.max(1, ...arr.map(x => x[1].n));
+      return arr.length ? `<ul class="sb-list rank hist-rank">${arr.map(([c, o], i) => `<li><span class="rk">${i + 1}</span><b>${codeChip(c)}</b><div class="sb-bar"><span style="width:${o.n / mx * 100}%;background:${PALETTE[i % PALETTE.length]}"></span></div><span title="${esc(Object.entries(o.types).map(([t, n]) => HT[t].l + ' ' + n).join(', '))}">${o.n}×</span></li>`).join('')}</ul>` : `<div class="empty">Belum ada ${label}</div>`; };
+    $('hist-rank').innerHTML = rank(e => e.type === 'POMPA' ? [] : [e.eng], 'data unit');
+    $('hist-rank-lok').innerHTML = rank(e => e.type === 'POMPA' ? [e.to.lok] : [e.from.lok, e.to.lok].filter((v, i, a) => v && a.indexOf(v) === i), 'data titik');
+    // per bulan
+    const months = {}; base.forEach(e => { if (!e.t) return; const k = e.t.getFullYear() + '-' + String(e.t.getMonth() + 1).padStart(2, '0'); months[k] = months[k] || {}; months[k][e.type] = (months[k][e.type] || 0) + 1; });
+    const mk = Object.keys(months).sort().slice(-12), mmax = Math.max(1, ...mk.map(k => Object.values(months[k]).reduce((a, b) => a + b, 0)));
+    const mLabel = ym => { const [y, m] = ym.split('-'); return ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'][+m - 1] + ' ' + y.slice(2); };
+    $('hist-month').innerHTML = mk.length ? `<ul class="sb-list hist-months">${mk.map(k => { const tot = Object.values(months[k]).reduce((a, b) => a + b, 0); return `<li><b>${mLabel(k)}</b><div class="hist-mbar"><div class="sb-seg" title="${esc(Object.entries(months[k]).map(([t, n]) => HT[t].l + ' ' + n).join(', '))}" style="width:${Math.max(3, tot / mmax * 100)}%">${Object.keys(HT).filter(t => months[k][t]).map(t => `<i style="flex:${months[k][t]};background:${HT[t].c}"></i>`).join('')}</div></div><span>${tot}</span></li>`; }).join('')}</ul><div class="sb-legend">${Object.keys(HT).map(t => `<span><i style="background:${HT[t].c}"></i>${HT[t].l}</span>`).join('')}</div>` : '<div class="empty">Belum ada data</div>';
+  }
+  /* ---- timeline satu unit / titik (modal) ---- */
+  window.showHistory = function (code, back) {
+    code = up(code); if (!code) return;
+    const M = histModel(), list = M.byCode.get(code) || [], now = unitNow(code);
+    const kindLbl = { mesin: 'Mesin', irrigator: 'Irrigator', lokasi: 'Titik / Lokasi' }[now.kind] || 'Unit';
+    const first = list[list.length - 1], lastE = list[0];
+    const nPindah = list.filter(e => e.type === 'PINDAH').length, nTarik = list.filter(e => e.type === 'TARIK').length, nPasang = list.filter(e => e.type === 'PASANG').length;
+    // jejak lokasi (urutan waktu) untuk unit
+    const path = now.kind !== 'lokasi' ? [...list].reverse().filter(e => e.type !== 'POMPA' && e.type !== 'KOREKSI').flatMap(e => [e.from.lok || (e.type === 'PASANG' ? 'Bengkel' : ''), e.type === 'TARIK' ? 'Bengkel' : e.to.lok]).filter((v, i, a) => v && v !== a[i - 1]) : [];
+    let st = '';
+    if (now.kind === 'mesin' && now.mesin) st = `Status <b>${esc(now.mesin['Status'] || '–')}</b> · Asal <b>${esc(now.mesin['Asal Mesin'] || '–')}</b>` + (now.mesin['KONDISI'] ? ` · Kondisi <b>${esc(now.mesin['KONDISI'])}</b>` : '');
+    if (now.kind === 'irrigator' && now.irr) st = `Status <b>${esc(now.irr['STATUS'] || now.irr['Status'] || '–')}</b>` + (now.irr['WILAYAH'] ? ` · Wilayah <b>${esc(now.irr['WILAYAH'])}</b>` : '') + (now.irr['KONDISI'] ? ` · Kondisi <b>${esc(now.irr['KONDISI'])}</b>` : '');
+    if (now.kind === 'lokasi' && now.sumber) st = `${esc(now.sumber['Jenis Sumber Air'] || '')} <b>${esc(now.sumber['Kode Baru'] || '')}</b>` + (now.sumber['Pompa'] ? ` · Pompa <b>${esc(now.sumber['Pompa'])}</b>` : '');
+    const det = now.det ? (now.kind === 'lokasi'
+      ? `Terpasang: <b>${esc(now.det['Kode Engine'] || '–')}</b> + <b>${esc(now.det['Kode Irigator'] || '–')}</b> · Wil <b>${esc(now.det['Wil'] || '–')}</b> · sejak ${esc(now.det['Tanggal'] || '–')}`
+      : `Terpasang di <b>${esc(now.det['Lokasi'] || '–')}</b> (Wil ${esc(now.det['Wil'] || '–')}) · pasangan <b>${esc(up(now.det['Kode Engine']) === code ? now.det['Kode Irigator'] || '–' : now.det['Kode Engine'] || '–')}</b> · Kode air <b>${esc(now.det['Kode Air'] || '–')}</b> · sejak ${esc(now.det['Tanggal'] || '–')}`)
+      : (now.kind === 'lokasi' ? 'Tidak ada unit terpasang di titik ini saat ini' : 'Tidak tercatat di Detail Terpasang (standby / bengkel)');
+    const since = lastE && lastE.t ? daysAgo(lastE.t) : null;
+    $('modalTitle').textContent = '🕘 Riwayat ' + code;
+    $('modalBody').innerHTML = `
+      <div class="hist-now" style="--c:${now.kind === 'lokasi' ? '#5b9aa0' : now.kind === 'irrigator' ? '#6b94c2' : '#b8893a'}">
+        <div class="hist-now-head"><span class="chip chip-gray">${esc(kindLbl)}</span>${back ? `<button type="button" class="btn btn-outline hist-back" id="hist-back">← Kembali ke detail</button>` : ''}</div>
+        <div class="hist-now-st">${st}</div><div class="hist-now-det">${det}</div>
+        <div class="hist-stats"><div><b>${fmt(list.length)}</b><span>kejadian tercatat</span></div><div><b>${fmt(nPasang)}</b><span>pasang</span></div><div><b>${fmt(nPindah)}</b><span>pindah</span></div><div><b>${fmt(nTarik)}</b><span>tarik bengkel</span></div><div><b>${since == null ? '–' : since + ' hr'}</b><span>sejak kejadian terakhir</span></div><div><b>${first && first.t ? histDate(first.t) : '–'}</b><span>catatan pertama</span></div></div>
+        ${path.length > 1 ? `<div class="hist-path"><span class="muted">Jejak:</span> ${path.map(p => p === 'Bengkel' ? '<span class="chip chip-red">🔧 Bengkel</span>' : codeChip(p)).join(' <span class="muted">→</span> ')}</div>` : ''}
+      </div>
+      <div class="hist-modal-tl">${timelineHTML(list, code)}</div>
+      <div class="muted hist-foot">Sumber: sheet Log Perpindahan${RAW.logpompa && !RAW.logpompa.missing ? ' & Log Pompa Sumur' : ''} — hanya kejadian yang dilakukan lewat dashboard yang tercatat.</div>`;
+    const body = $('modalBody');
+    body.onclick = e => { const c = e.target.closest('.hist-code'); if (c) { showHistory(c.dataset.code, back); return; } const b = e.target.closest('#hist-back'); if (b && back) showDetail(back.k, back.i); };
+    $('modal').classList.add('show');
+  };
+
+  window.__FS = { RAW, loadData, showHistory, toast, esc, fmt, sumurInfo, showDetail, switchTab, closeModal: () => window.closeModal && window.closeModal(),
     refreshRow: (k, r) => { r._s = RAW[k].headers.map(h => r[h]).join(' \u0001 ').toLowerCase(); dirty[k] = true; closeModal(); renderView(k); },
     removeRow: (k, r) => { RAW[k].rows = RAW[k].rows.filter(x => x !== r); dirty[k] = true; closeModal(); renderView(k); $('badge-' + k).textContent = fmt(RAW[k].rows.length); } };
 
