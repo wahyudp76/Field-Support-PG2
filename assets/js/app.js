@@ -178,6 +178,7 @@
     pipa: { title: 'Inventaris Pipa', icon: '🔩', custom: 'pipa', filters: [], kpis: [], charts: [] },
     pendukung: { title: 'Unit Pendukung', icon: '🚜', custom: 'pendukung', filters: [], kpis: [], charts: [] },
     riwayat:   { title: 'Riwayat Unit', icon: '🕘', custom: 'riwayat', filters: [], kpis: [], charts: [] },
+    peta:      { title: 'Peta Titik Irigasi', icon: '🗺️', custom: 'peta', filters: [], kpis: [], charts: [] },
     irrigator: {
       title: 'Inventaris Irrigator', icon: '💦',
       freezeUntil: 'WILAYAH',
@@ -302,6 +303,7 @@
     });
     relationalChecks();
     updateIssues();
+    try { if ($('badge-riwayat')) $('badge-riwayat').textContent = fmt(histModel(true).ev.length); if ($('badge-peta')) $('badge-peta').textContent = fmt(mapModel(true).pts.length); } catch (e) { console.warn(e); }
     renderOverview();
     if (currentTab !== 'overview') renderView(currentTab);
     const t = d.generatedAt, allKept = kept.length === Object.keys(CONFIG).length;
@@ -335,6 +337,7 @@
     if (cfg.custom === 'pipa') return buildPipa();
     if (cfg.custom === 'pendukung') return buildPend();
     if (cfg.custom === 'riwayat') return buildHist();
+    if (cfg.custom === 'peta') return buildMap();
     // hancurkan chart lama milik tab ini (canvas akan dibuat ulang)
     Object.keys(charts).forEach(id => { if (id.startsWith(k + '-')) { try { charts[id].destroy(); } catch (e) {} delete charts[id]; } });
     const filters = [...new Set(cfg.filters.map(f => altKey(data.headers, f)).filter(Boolean))];
@@ -461,11 +464,12 @@
 
   /* ---------- render tab ---------- */
   function renderView(k) {
-    if (!RAW[k] || RAW[k].error || !($(k + '-kpis') || (k === 'pendukung' && $('pend-hero')) || (k === 'riwayat' && $('hist-hero')))) return;
+    if (!RAW[k] || RAW[k].error || !($(k + '-kpis') || (k === 'pendukung' && $('pend-hero')) || (k === 'riwayat' && $('hist-hero')) || (k === 'peta' && $('map-hero')))) return;
     dirty[k] = false;
     if (CONFIG[k].custom === 'pipa') return renderPipa();
     if (CONFIG[k].custom === 'pendukung') return renderPend();
     if (CONFIG[k].custom === 'riwayat') return renderHist();
+    if (CONFIG[k].custom === 'peta') return renderMap();
     const cfg = CONFIG[k], rows = filtered(k), s = state[k], headers = viewHeaders(k);
 
     $(k + '-kpis').innerHTML = cfg.kpis.map(x => `<div class="kpi" style="--c:${mono(x.c)}"><div class="icon">${x.icon}</div><div class="val">${x.fn(rows)}</div><div class="lbl">${x.label}</div>${x.sub && x.sub(rows) ? `<div class="sub">${esc(x.sub(rows))}</div>` : ''}</div>`).join('');
@@ -576,8 +580,9 @@
     $('modalTitle').textContent = CONFIG[k].icon + ' ' + title;
     const editBar = k === 'detail' && window.FSEdit ? `<div class="kv edit-bar"><span>Pindahkan unit ini ke lokasi lain — perubahan langsung ditulis ke sheet <b>Detail Terpasang</b> (butuh PIN).</span><button class="btn btn-outline" type="button" onclick="FSEdit.swap(${r._i}, this.dataset.k)" data-k="${esc(String(r['Kode Engine'] || '') + '|' + String(r['Lokasi'] || '') + '|' + (r._row || r._i + 2))}" title="Tukar engine/irigator dengan lokasi lain, atau ganti dengan unit standby">🔁 Tukar Unit</button><button class="btn btn-primary" type="button" onclick="FSEdit.open(${r._i}, this.dataset.k)" data-k="${esc(String(r['Kode Engine'] || '') + '|' + String(r['Lokasi'] || '') + '|' + (r._row || r._i + 2))}">✏️ Pindah Unit</button></div>` : '';
     const pumpBar = k === 'sumber' && window.FSEdit && /deep|sumur|bor/i.test(r['Jenis Sumber Air'] || '') ? `<div class="kv edit-bar"><span>Pompa: <b>${esc(r['Pompa'] || 'belum diisi')}</b> — pindahkan pompa ke sumur lain atau ubah kondisinya; ditulis ke kolom <b>Pompa</b> sheet <b>Sumber Air</b> (butuh PIN).</span><button class="btn btn-primary" type="button" onclick="FSEdit.pump('${esc(String(r['Kode Baru'] || '')).replace(/'/g, '')}')">🔄 Pindah Pompa Sumur</button></div>` : '';
+    const mapKode = k === 'sumber' ? r['Kode Baru'] : k === 'detail' ? (r['Kode Air'] || r['Lokasi']) : k === 'sumur' ? r['Kode Sumur'] : ''; const mapBtn = mapKode ? `<button type="button" class="btn btn-outline" onclick="showOnMap('${esc(mapKode)}')">📍 Lihat di peta</button>` : '';
     const hCode = k === 'detail' ? (r['Kode Engine'] || r['Kode Irigator'] || r['Lokasi']) : k === 'mesin' ? r['Kode Unit'] : k === 'irrigator' ? (r['KODE UNIT'] || r['Kode Unit']) : k === 'sumber' ? (r['Kode Baru'] || r['Lokasi']) : k === 'sumur' ? (r['Kode Sumur'] || r['LOKASI']) : '';
-    const hN = hCode && histModel().byCode.get(String(hCode).trim().toUpperCase()); const histBar = hCode ? `<div class="kv hist-bar"><span>🕘 Riwayat perpindahan <b>${esc(hCode)}</b>${hN && hN.length ? ` — ${fmt(hN.length)} kejadian tercatat, terakhir ${histDate(hN[0].t)}` : ' — belum ada kejadian tercatat'}${k === 'detail' && r['Kode Irigator'] && r['Kode Engine'] ? ` · irrigator ${esc(r['Kode Irigator'])}` : ''}</span><span class="hist-bar-btns"><button type="button" class="btn btn-outline" onclick="showHistory('${esc(hCode)}',{k:'${k}',i:${r._i}})">🕘 Lihat timeline</button>${k === 'detail' && r['Kode Irigator'] && r['Kode Engine'] ? `<button type="button" class="btn btn-outline" onclick="showHistory('${esc(r['Kode Irigator'])}',{k:'${k}',i:${r._i}})">💦 ${esc(r['Kode Irigator'])}</button>` : ''}</span></div>` : '';
+    const hN = hCode && histModel().byCode.get(String(hCode).trim().toUpperCase()); const histBar = hCode ? `<div class="kv hist-bar"><span>🕘 Riwayat perpindahan <b>${esc(hCode)}</b>${hN && hN.length ? ` — ${fmt(hN.length)} kejadian tercatat, terakhir ${histDate(hN[0].t)}` : ' — belum ada kejadian tercatat'}${k === 'detail' && r['Kode Irigator'] && r['Kode Engine'] ? ` · irrigator ${esc(r['Kode Irigator'])}` : ''}</span><span class="hist-bar-btns"><button type="button" class="btn btn-outline" onclick="showHistory('${esc(hCode)}',{k:'${k}',i:${r._i}})">🕘 Lihat timeline</button>${k === 'detail' && r['Kode Irigator'] && r['Kode Engine'] ? `<button type="button" class="btn btn-outline" onclick="showHistory('${esc(r['Kode Irigator'])}',{k:'${k}',i:${r._i}})">💦 ${esc(r['Kode Irigator'])}</button>` : ''}${mapBtn}</span></div>` : '';
     $('modalBody').onclick = null;
     $('modalBody').innerHTML = editBar + pumpBar + histBar + RAW[k].headers.map(h => { const fl = r._flag && r._flag[h]; return `<div class="kv" ${fl ? 'style="outline:1px solid #f59e0b"' : ''}><b>${esc(h)}${fl ? ' ⚠️' : ''}</b>${cell(k, h, r[h], r)}${fl ? `<div style="font-size:11px;color:#f59e0b;margin-top:4px">${esc(fl.reason)}<br>${esc(fl.suggest)}</div>` : ''}</div>`; }).join('');
     $('modal').classList.add('show');
@@ -1609,6 +1614,8 @@
       setTimeout(() => URL.revokeObjectURL(a.href), 5000);
       return a.download;
     };
+    if (k === 'riwayat') { const H = ['Waktu', 'Jenis', 'Kode Engine', 'Kode Irigator', 'Lokasi Lama', 'Wil Lama', 'Lokasi Baru', 'Wil Baru', 'Kode Air Baru', 'Sumber Air', 'Keterangan', 'Pengguna', 'Baris']; const rows = histFiltered().map(e => ({ Waktu: e.t ? e.t.toLocaleString('id-ID') : '', Jenis: HT[e.type].l + (e.tag ? ' (' + e.tag + ')' : ''), 'Kode Engine': e.eng, 'Kode Irigator': e.irr, 'Lokasi Lama': e.from.lok, 'Wil Lama': e.from.wil, 'Lokasi Baru': e.to.lok, 'Wil Baru': e.to.wil, 'Kode Air Baru': e.to.ka, 'Sumber Air': e.to.sa, Keterangan: e.ket, Pengguna: e.user, Baris: e.row })); toast('Diunduh: ' + dl('Riwayat_Unit', H, rows)); return; }
+    if (k === 'peta') { const H = ['Kode', 'Lokasi', 'Wil', 'Jenis', 'Kondisi', 'Lintang', 'Bujur', 'Volume', 'Pompa', 'Hari Sejak Maintenance', 'Unit Terpasang', 'Peringatan']; const rows = mapFiltered().map(p => ({ Kode: p.kode, Lokasi: p.lok, Wil: p.wil, Jenis: p.r['Jenis Sumber Air'] || '', Kondisi: p.kond, Lintang: p.ll[0], Bujur: p.ll[1], Volume: p.vol || '', Pompa: p.pompa, 'Hari Sejak Maintenance': p.days ?? '', 'Unit Terpasang': p.units.map(u => (u['Kode Engine'] || '') + (u['Kode Irigator'] ? '+' + u['Kode Irigator'] : '')).join(' '), Peringatan: p.iss.length })); toast('Diunduh: ' + dl('Peta_Titik_Irigasi', H, rows)); return; }
     if (k === 'pendukung') { // view kustom: ekspor sesuai filter aktif, dua berkas (unit + tangki aktivitas)
       const V = pendView(); if (!V.M.ok) { toast('Data unit pendukung belum siap'); return; }
       const f1 = dl(RAW.pendukung.name + '_tb_pendukung', V.M.P.headers, V.p);
@@ -1931,8 +1938,227 @@
       if (e.key === '/' && !typing && !document.querySelector('.modal-bg.show')) { e.preventDefault(); openGlobalSearch(); }
     });
   })();
+  /* =====================================================================
+     PETA TITIK IRIGASI — koordinat dari sheet Sumber Air (Koordinat X = bujur, Y = lintang)
+     Leaflet dimuat saat tab dibuka (CDN, di-cache service worker). Bila gagal (offline pertama kali) → peta skematik SVG.
+     ===================================================================== */
+  const MAP = { L: null, map: null, layers: {}, base: null, bases: {}, ready: false, loading: null, failed: false, sel: null, focus: null, model: null, markers: new Map(), svg: false };
+  const mapState = { wil: new Set(), layers: { lebung: true, sumur: true, unit: true, pompa: true, issue: true }, kond: '', q: '', base: localStorage.getItem('fs_map_base') || 'sat' };
+  const WIL_C = { AW08: '#b8893a', AW09: '#6b94c2', AW10: '#5f9f78', AW11: '#b25454', AW12: '#8e7cc3', AW13: '#5b9aa0', AW14: '#d4b06a', AW15: '#7a8aa6', BANANA: '#c98b5a', GUAVA: '#9a8fbf' };
+  const wilOf = r => { const w = String(r['Wilayah'] || '').trim().toUpperCase(); return /^W\d\d$/.test(w) ? 'A' + w : w; };
+  const coordOf = r => { const x = numv(r, 'Koordinat X'), y = numv(r, 'Koordinat Y'); if (!isFinite(x) || !isFinite(y) || !x || !y) return null; return (Math.abs(y) <= 90 && Math.abs(x) > 90) ? [y, x] : (Math.abs(x) <= 90 && Math.abs(y) > 90 ? [x, y] : null); };
+  function mapModel(force) {
+    const S = RAW.sumber && !RAW.sumber.error ? RAW.sumber.rows : [], D = RAW.detail && !RAW.detail.error ? RAW.detail.rows : [], P = RAW.sumur && !RAW.sumur.error ? RAW.sumur.rows : [];
+    const key = S.length + ':' + D.length + ':' + P.length + ':' + ISSUES.length + ':' + (RAW.sumber && RAW.sumber.meta ? RAW.sumber.meta.fetchedAt : 0) + ':' + (RAW.detail && RAW.detail.meta ? RAW.detail.meta.fetchedAt : 0);
+    if (!force && MAP.model && MAP.model.key === key) return MAP.model;
+    const byKode = new Map(), byLok = new Map();
+    S.forEach(r => { const k = up(r['Kode Baru']); if (k) byKode.set(k, r); const l = up(r['Lokasi']).replace(/\s+/g, ''); if (l && r['PG'] === 'PG2' && !byLok.has(l)) byLok.set(l, r); });
+    const issueByKode = new Map(); ISSUES.forEach(x => { const id = up(x.id); if (!id) return; if (!issueByKode.has(id)) issueByKode.set(id, []); issueByKode.get(id).push(x); });
+    const issueByLok = new Map(); ISSUES.forEach(x => { if (x.key !== 'detail') return; const r = D.find(d => (d._row || d._i + 2) === x.row); const l = r ? up(r['Lokasi']) : ''; if (!l) return; if (!issueByLok.has(l)) issueByLok.set(l, []); issueByLok.get(l).push(x); });
+    const pumpByKode = new Map(); P.forEach(r => { const k = up(r['Kode Sumur']); if (k && r['Status Catatan'] === 'Aktif') pumpByKode.set(k, r); });
+    const pts = [], noCoord = [], unitNoMap = [];
+    S.forEach(r => {
+      if (r['PG'] !== 'PG2') return;
+      const ll = coordOf(r); const kode = up(r['Kode Baru']); const isWell = /deep|sumur|bor/i.test(r['Jenis Sumber Air'] || '');
+      if (!ll) { noCoord.push(r); return; }
+      const units = D.filter(d => up(d['Kode Air']) === kode || (!d['Kode Air'] && up(d['Lokasi']) === up(r['Lokasi']).replace(/\s+/g, '')));
+      const pump = isWell ? pumpByKode.get(kode) : null; const days = pump && pump['Hari Sejak Maintenance'] !== '' ? Number(pump['Hari Sejak Maintenance']) : null;
+      const iss = [].concat(issueByKode.get(kode) || [], ...units.map(u => issueByLok.get(up(u['Lokasi'])) || []));
+      const kondS = String(r['Kondisi Sumur'] || '').trim(), pompa = String(r['Pompa'] || '').trim();
+      const kond = isWell ? (/rusak/i.test(kondS) || /rusak/i.test(pompa) ? 'Kritis' : /perbaikan/i.test(kondS) ? 'Perlu Perhatian' : (days != null && days > 180 ? 'Perlu Perhatian' : 'Baik')) : (/non|tidak/i.test(r['Keterangan (Aktif Irigasi/Tidak)'] || '') ? 'Non Irigasi' : 'Baik');
+      const vol = numv(r, 'Volume Real Ukur (Overflow Terbuka)');
+      pts.push({ r, kode, lok: String(r['Lokasi'] || '').trim(), ll, isWell, wil: wilOf(r), units, pump, days, iss, kond, pompa, vol: isFinite(vol) ? vol : 0, _s: (kode + ' ' + r['Lokasi'] + ' ' + units.map(u => u['Kode Engine'] + ' ' + u['Kode Irigator']).join(' ') + ' ' + (pump ? pump[(RAW.sumur.meta || {}).lokH || 'LOKASI'] : '')).toLowerCase() });
+    });
+    const mapped = new Set(pts.flatMap(p => p.units.map(u => u._i)));
+    D.forEach(d => { if (!mapped.has(d._i)) unitNoMap.push(d); });
+    const m = { key, pts, noCoord, unitNoMap, wils: [...new Set(pts.map(p => p.wil).filter(Boolean))].sort(), hasCoord: pts.length > 0 };
+    MAP.model = m; return m;
+  }
+  function mapFiltered() {
+    const M = mapModel(), q = mapState.q;
+    return M.pts.filter(p => (!mapState.wil.size || mapState.wil.has(p.wil)) && (!mapState.kond || p.kond === mapState.kond) && (!q || p._s.includes(q)) &&
+      ((mapState.layers.lebung && !p.isWell) || (mapState.layers.sumur && p.isWell)) && (!mapState.layers.unitOnly || p.units.length));
+  }
+  const ptColor = p => p.kond === 'Kritis' ? '#b25454' : p.kond === 'Perlu Perhatian' ? '#d4a24a' : p.kond === 'Non Irigasi' ? '#9aa3af' : (p.isWell ? '#5b9aa0' : '#4f7fb5');
+  const pumpColor = d => d == null ? '#9aa3af' : d > 180 ? '#b25454' : d > 90 ? '#d4a24a' : '#5f9f78';
+  function loadLeaflet() {
+    if (window.L) { MAP.L = window.L; return Promise.resolve(window.L); }
+    if (MAP.loading) return MAP.loading;
+    MAP.loading = new Promise((res, rej) => {
+      const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css'; css.crossOrigin = 'anonymous'; document.head.appendChild(css);
+      const js = document.createElement('script'); js.src = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js'; js.crossOrigin = 'anonymous'; js.async = true;
+      const t = setTimeout(() => rej(new Error('timeout')), 15000);
+      js.onload = () => { clearTimeout(t); MAP.L = window.L; res(window.L); }; js.onerror = () => { clearTimeout(t); rej(new Error('gagal memuat Leaflet')); };
+      document.head.appendChild(js);
+    });
+    return MAP.loading;
+  }
+  function buildMap() {
+    const el = $('view-peta'); if (!el) return;
+    el.innerHTML = `
+      <div class="pend-hero map-hero" id="map-hero"></div>
+      <div class="map-wrap card">
+        <div class="map-toolbar">
+          <div class="map-search"><input type="search" class="pend-q" id="map-q" placeholder="🔍 Cari kode air, lokasi, engine, irrigator…" value="${esc(mapState.q)}"></div>
+          <div class="map-wils" id="map-wils"></div>
+          <select id="map-kond" title="Kondisi"><option value="">Semua kondisi</option><option>Baik</option><option>Perlu Perhatian</option><option>Kritis</option><option>Non Irigasi</option></select>
+          <div class="map-layers" id="map-layers">
+            ${[['lebung', '🔵 Lebung'], ['sumur', '🟦 Sumur bor'], ['unit', '🚜 Unit terpasang'], ['pompa', '🛢️ Status pompa'], ['issue', '⚠️ Peringatan'], ['unitOnly', '🎯 Hanya titik berunit']].map(([k, l]) => `<label class="map-lyr ${mapState.layers[k] ? 'on' : ''}"><input type="checkbox" data-l="${k}" ${mapState.layers[k] ? 'checked' : ''}>${l}</label>`).join('')}
+          </div>
+          <div class="map-base"><button type="button" class="chip chip-gray ${mapState.base === 'sat' ? 'on' : ''}" data-b="sat">🛰️ Satelit</button><button type="button" class="chip chip-gray ${mapState.base === 'osm' ? 'on' : ''}" data-b="osm">🗺️ Jalan</button><button type="button" class="chip chip-gray" id="map-fit" title="Tampilkan semua titik">⤢ Semua</button><button type="button" class="chip chip-gray" id="map-me" title="Lokasi saya (GPS)">📍 Saya</button></div>
+        </div>
+        <div class="map-stage"><div id="map-canvas" class="map-canvas"></div><div id="map-fallback" class="map-fallback" hidden></div><div class="map-legend" id="map-legend"></div><div class="map-status" id="map-status">Memuat peta…</div></div>
+      </div>
+      <div class="map-side">
+        <div class="card"><h3>Titik terpilih</h3><div id="map-selected" class="empty">Klik titik di peta untuk melihat ringkasan dan aksi.</div></div>
+        <div class="card"><h3>Belum terpetakan <span class="muted" id="map-nomap-n"></span></h3><div id="map-nomap"></div></div>
+      </div>`;
+    $('map-q').oninput = debounce(() => { mapState.q = $('map-q').value.toLowerCase().trim(); renderMap(); }, 200);
+    $('map-kond').value = mapState.kond; $('map-kond').onchange = () => { mapState.kond = $('map-kond').value; renderMap(); };
+    $('map-layers').onchange = e => { const c = e.target.closest('input[data-l]'); if (!c) return; mapState.layers[c.dataset.l] = c.checked; c.parentElement.classList.toggle('on', c.checked); renderMap(); };
+    el.querySelector('.map-base').onclick = e => {
+      const b = e.target.closest('[data-b]'); if (b) { mapState.base = b.dataset.b; localStorage.setItem('fs_map_base', mapState.base); el.querySelectorAll('[data-b]').forEach(x => x.classList.toggle('on', x.dataset.b === mapState.base)); setBase(); return; }
+      if (e.target.closest('#map-fit')) { fitAll(); return; }
+      if (e.target.closest('#map-me')) locateMe();
+    };
+    $('map-wils').onclick = e => { const b = e.target.closest('[data-w]'); if (!b) return; const w = b.dataset.w; if (w === 'ALL') mapState.wil.clear(); else mapState.wil.has(w) ? mapState.wil.delete(w) : mapState.wil.add(w); renderMap(); };
+    el.onclick = e => {
+      const a = e.target.closest('[data-act]'); if (!a) return; const act = a.dataset.act, kode = a.dataset.kode;
+      if (act === 'focus') { focusPoint(kode); return; }
+      if (act === 'detail') { const r = (RAW.sumber.rows || []).find(x => up(x['Kode Baru']) === kode); if (r) showDetail('sumber', r._i); return; }
+      if (act === 'unit') { const r = (RAW.detail.rows || []).find(x => x._i === +a.dataset.i); if (r) showDetail('detail', r._i); return; }
+      if (act === 'hist') { showHistory(kode); return; }
+      if (act === 'pump') { if (window.FSEdit) FSEdit.pump(kode); return; }
+      if (act === 'move') { if (window.FSEdit) FSEdit.open(+a.dataset.i, 'detail'); return; }
+      if (act === 'sumur') { const r = (RAW.sumur.rows || []).find(x => up(x['Kode Sumur']) === kode && x['Status Catatan'] === 'Aktif'); if (r) showDetail('sumur', r._i); }
+    };
+    MAP.ready = false; MAP.map = null; MAP.markers.clear(); MAP.svg = false;
+    loadLeaflet().then(() => initLeaflet()).catch(() => { MAP.failed = true; initFallback(); }).finally(() => renderMap());
+  }
+  function initLeaflet() {
+    const L = MAP.L, c = $('map-canvas'); if (!c || !L) return;
+    const map = L.map(c, { zoomControl: true, attributionControl: true, preferCanvas: true, zoomSnap: .5 });
+    MAP.bases.sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Citra: Esri, Maxar, Earthstar Geographics' });
+    MAP.bases.osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' });
+    MAP.bases.lbl = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, opacity: .9 });
+    MAP.layers.lebung = L.layerGroup().addTo(map); MAP.layers.sumur = L.layerGroup().addTo(map); MAP.layers.unit = L.layerGroup().addTo(map); MAP.layers.issue = L.layerGroup().addTo(map); MAP.layers.me = L.layerGroup().addTo(map);
+    map.setView([-4.76, 105.13], 12);
+    let tileErr = 0; Object.values(MAP.bases).forEach(t => t.on('tileerror', () => { if (++tileErr === 6) $('map-status').textContent = 'Peta dasar tidak dapat dimuat (offline?) — titik tetap ditampilkan'; }));
+    map.on('click', () => { MAP.sel = null; renderSelected(); });
+    MAP.map = map; MAP.ready = true; setBase();
+    // ukuran kontainer bisa 0 saat tab belum aktif → hitung ulang saat tab dibuka / resize
+    const ro = new ResizeObserver(() => { if (MAP.map) MAP.map.invalidateSize(); }); ro.observe(c);
+  }
+  function setBase() {
+    if (!MAP.ready) return; const map = MAP.map;
+    Object.entries(MAP.bases).forEach(([k, t]) => { if (map.hasLayer(t)) map.removeLayer(t); });
+    MAP.bases[mapState.base].addTo(map); if (mapState.base === 'sat') MAP.bases.lbl.addTo(map);
+  }
+  function initFallback() {
+    const fb = $('map-fallback'); if (!fb) return; fb.hidden = false; $('map-canvas').style.display = 'none'; MAP.svg = true;
+    $('map-status').textContent = 'Mode offline: peta skematik (tanpa citra satelit)';
+  }
+  function fitAll() {
+    const pts = mapFiltered(); if (!pts.length) return;
+    if (MAP.ready) { MAP.map.fitBounds(MAP.L.latLngBounds(pts.map(p => p.ll)).pad(.08), { maxZoom: 16 }); }
+  }
+  function locateMe() {
+    if (!navigator.geolocation) return toast('GPS tidak tersedia di perangkat ini', true);
+    $('map-status').textContent = 'Mencari posisi GPS…';
+    navigator.geolocation.getCurrentPosition(pos => {
+      const ll = [pos.coords.latitude, pos.coords.longitude]; $('map-status').textContent = 'Posisi: ' + ll[0].toFixed(5) + ', ' + ll[1].toFixed(5) + ' (±' + Math.round(pos.coords.accuracy) + ' m)';
+      if (MAP.ready) { MAP.layers.me.clearLayers(); MAP.L.circleMarker(ll, { radius: 8, color: '#fff', weight: 2, fillColor: '#2563eb', fillOpacity: 1 }).addTo(MAP.layers.me).bindTooltip('Posisi saya'); MAP.L.circle(ll, { radius: pos.coords.accuracy, color: '#2563eb', weight: 1, fillOpacity: .08 }).addTo(MAP.layers.me); MAP.map.setView(ll, Math.max(MAP.map.getZoom(), 15)); }
+      // titik terdekat
+      const near = mapModel().pts.map(p => ({ p, d: haversine(ll, p.ll) })).sort((a, b) => a.d - b.d).slice(0, 5);
+      $('map-selected').innerHTML = `<div class="map-sel"><div class="ms-title">📍 Titik terdekat dari posisi saya</div><ul class="sb-list">${near.map(x => `<li><b><a class="hist-code" data-act="focus" data-kode="${esc(x.p.kode)}">${esc(x.p.kode)}</a></b><span class="muted">${esc(x.p.lok)} · ${esc(x.p.wil)}</span><span>${x.d < 1000 ? Math.round(x.d) + ' m' : (x.d / 1000).toFixed(1) + ' km'}</span></li>`).join('')}</ul></div>`;
+    }, err => { $('map-status').textContent = ''; toast('Gagal membaca GPS: ' + err.message, true); }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
+  }
+  const haversine = (a, b) => { const R = 6371000, toR = x => x * Math.PI / 180, dLat = toR(b[0] - a[0]), dLon = toR(b[1] - a[1]); const h = Math.sin(dLat / 2) ** 2 + Math.cos(toR(a[0])) * Math.cos(toR(b[0])) * Math.sin(dLon / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
+  function ptTooltip(p) {
+    return `<b>${esc(p.kode)}</b> · ${esc(p.lok)} <span class="muted">${esc(p.wil)}</span><br>${esc(p.r['Jenis Sumber Air'] || '')}${p.vol ? ' · ' + fmt(Math.round(p.vol)) + ' m³' : ''}${p.isWell ? ' · Pompa: ' + esc(p.pompa || '–') + (p.days != null ? ' · ' + p.days + ' hr sejak maintenance' : '') : ''}${p.units.length ? '<br>🚜 ' + p.units.map(u => esc(u['Kode Engine'] || '–') + (u['Kode Irigator'] ? ' + ' + esc(u['Kode Irigator']) : '')).join(', ') : ''}${p.iss.length ? '<br>⚠️ ' + p.iss.length + ' peringatan data' : ''}`;
+  }
+  function renderMap() {
+    const el = $('view-peta'); if (!el || !$('map-hero')) return;
+    const M = mapModel(), pts = mapFiltered(), all = M.pts;
+    $('badge-peta').textContent = fmt(all.length);
+    // hero
+    const nUnit = pts.filter(p => p.units.length).length, nWell = pts.filter(p => p.isWell).length, nPump = pts.filter(p => p.isWell && /ada/i.test(p.pompa)).length, nOver = pts.filter(p => p.days != null && p.days > 180).length, nKritis = pts.filter(p => p.kond === 'Kritis').length, nIss = pts.filter(p => p.iss.length).length;
+    const kpi = (i, v, l, c, st, note) => `<div class="pend-card map-kpi" style="--c:${c}"><div class="pc-head"><span class="pc-ico">${i}</span><span class="pc-note">${esc(note || '')}</span></div><div class="pc-val">${v}</div><div class="pc-lbl">${esc(l)}</div><div class="pc-stats">${st.map(([b, l2, cls]) => `<div class="${cls || ''}"><b>${b}</b><span>${esc(l2)}</span></div>`).join('')}</div></div>`;
+    $('map-hero').innerHTML = kpi('🗺️', fmt(pts.length), 'Titik ditampilkan', '#4f7fb5', [[fmt(pts.length - nWell), 'lebung / reservoir'], [fmt(nWell), 'sumur bor']], fmt(all.length) + ' berkoordinat')
+      + kpi('🚜', fmt(nUnit), 'Titik berunit terpasang', '#b8893a', [[fmt(pts.reduce((a, p) => a + p.units.length, 0)), 'unit irigasi'], [fmt(M.unitNoMap.length), 'unit tak terpetakan', M.unitNoMap.length ? 'warn' : 'muted']], 'dari Detail Terpasang')
+      + kpi('🛢️', fmt(nPump), 'Sumur ber-pompa', '#5b9aa0', [[fmt(nOver), 'maintenance > 180 hr', nOver ? 'warn' : ''], [fmt(nWell - nPump), 'sumur tanpa pompa', 'muted']], 'status pompa')
+      + kpi('⚠️', fmt(nKritis + nIss), 'Perlu perhatian', '#b25454', [[fmt(nKritis), 'kondisi kritis', nKritis ? 'warn' : 'muted'], [fmt(nIss), 'ada peringatan data', nIss ? 'warn' : 'muted']], 'kritis + peringatan');
+    // wil chips
+    $('map-wils').innerHTML = `<button type="button" class="chip chip-gray ${!mapState.wil.size ? 'on' : ''}" data-w="ALL">Semua</button>` + M.wils.map(w => `<button type="button" class="chip chip-gray ${mapState.wil.has(w) ? 'on' : ''}" data-w="${esc(w)}" style="--c:${WIL_C[w] || '#777'}"><i class="map-wdot"></i>${esc(w)} <small>${all.filter(p => p.wil === w).length}</small></button>`).join('');
+    // legend
+    $('map-legend').innerHTML = `<div><i style="background:#4f7fb5"></i>Lebung / reservoir (ukuran ≈ volume)</div><div><i class="sq" style="background:#5b9aa0"></i>Sumur bor</div><div><i style="background:#d4a24a"></i>Perlu perhatian</div><div><i style="background:#b25454"></i>Kritis / rusak</div><div><i style="background:#9aa3af"></i>Non irigasi</div><div><i class="ring"></i>Cincin = ada unit terpasang (warna Wil)</div>${mapState.layers.pompa ? '<div><i class="pin" style="background:#5f9f78"></i>Pompa ≤ 90 hr <i class="pin" style="background:#d4a24a"></i>≤ 180 <i class="pin" style="background:#b25454"></i>&gt; 180 hr</div>' : ''}`;
+    // belum terpetakan
+    const nm = M.noCoord.length + M.unitNoMap.length; $('map-nomap-n').textContent = nm ? '· ' + nm : '';
+    $('map-nomap').innerHTML = nm ? `${M.noCoord.length ? `<div class="map-nm-h">Sumber air PG2 tanpa koordinat (${M.noCoord.length}) — isi kolom Koordinat X/Y di sheet Sumber Air</div><div class="map-nm-l">${M.noCoord.map(r => `<a class="hist-code" data-act="detail" data-kode="${esc(up(r['Kode Baru']))}">${esc(r['Kode Baru'])}</a> <span class="muted">${esc(r['Lokasi'] || '')}</span>`).join('<br>')}</div>` : ''}${M.unitNoMap.length ? `<div class="map-nm-h">Unit terpasang tanpa titik di peta (${M.unitNoMap.length}) — Kode Air kosong / tidak ada di Sumber Air</div><div class="map-nm-l">${M.unitNoMap.map(u => `<a class="hist-code" data-act="unit" data-i="${u._i}">${esc(u['Kode Engine'] || u['Kode Irigator'] || '–')}</a> <span class="muted">${esc(u['Lokasi'] || '')} · ${esc(u['Wil'] || '')}${u['Kode Air'] ? ' · ' + esc(u['Kode Air']) : ' · tanpa kode air'}</span>`).join('<br>')}</div>` : ''}` : '<div class="empty">Semua titik sudah terpetakan ✔</div>';
+    if (MAP.ready) drawLeaflet(pts); else if (MAP.svg) drawSvg(pts);
+    renderSelected();
+    if (!M.hasCoord) $('map-status').textContent = 'Tidak ada koordinat pada sheet Sumber Air (kolom Koordinat X / Koordinat Y)';
+    else if (MAP.ready || MAP.svg) $('map-status').textContent = fmt(pts.length) + ' titik ditampilkan' + (pts.length !== all.length ? ' dari ' + fmt(all.length) : '');
+  }
+  function drawLeaflet(pts) {
+    const L = MAP.L, map = MAP.map; ['lebung', 'sumur', 'unit', 'issue'].forEach(k => MAP.layers[k].clearLayers()); MAP.markers.clear();
+    const vmax = Math.max(1, ...pts.filter(p => !p.isWell).map(p => p.vol));
+    pts.forEach(p => {
+      const col = ptColor(p), ring = p.units.length && mapState.layers.unit, wc = WIL_C[p.wil] || '#444';
+      let m;
+      if (p.isWell) {
+        const pc = mapState.layers.pompa && /ada/i.test(p.pompa) ? pumpColor(p.days) : col;
+        m = L.marker(p.ll, { icon: L.divIcon({ className: 'map-well', html: `<span style="--c:${pc};--w:${ring ? wc : 'transparent'}" class="${ring ? 'ring' : ''} ${p.kond === 'Kritis' ? 'crit' : ''}">${/ada/i.test(p.pompa) ? '🛢' : ''}</span>`, iconSize: [20, 20], iconAnchor: [10, 10] }) });
+      } else {
+        const rad = 5 + Math.sqrt(p.vol / vmax) * 11;
+        m = L.circleMarker(p.ll, { radius: rad, color: ring ? wc : '#fff', weight: ring ? 3 : 1, fillColor: col, fillOpacity: .78 });
+      }
+      m.bindTooltip(ptTooltip(p), { direction: 'top', offset: [0, -8], opacity: .95, className: 'map-tip' });
+      m.on('click', e => { L.DomEvent.stopPropagation(e); MAP.sel = p.kode; renderSelected(); if (window.innerWidth <= 1100) setTimeout(() => $('map-selected').scrollIntoView({ block: 'start', behavior: 'smooth' }), 60); });
+      m.addTo(p.isWell ? MAP.layers.sumur : MAP.layers.lebung); MAP.markers.set(p.kode, m);
+      if (ring) L.marker(p.ll, { icon: L.divIcon({ className: 'map-unitlbl', html: `<span style="--c:${wc}">${esc(p.units.map(u => u['Kode Engine'] || u['Kode Irigator'] || '?').join(', '))}</span>`, iconAnchor: [-10, 8] }), interactive: false }).addTo(MAP.layers.unit);
+      if (p.iss.length && mapState.layers.issue) L.marker(p.ll, { icon: L.divIcon({ className: 'map-iss', html: '⚠️', iconSize: [16, 16], iconAnchor: [-6, 18] }), interactive: false }).addTo(MAP.layers.issue);
+    });
+    if (!MAP.fitted && pts.length) { MAP.fitted = true; fitAll(); }
+    if (MAP.focus) { const k = MAP.focus; MAP.focus = null; focusPoint(k); }
+  }
+  function drawSvg(pts) {
+    const fb = $('map-fallback'); if (!fb) return; const all = mapModel().pts; if (!all.length) { fb.innerHTML = '<div class="empty">Tidak ada koordinat</div>'; return; }
+    const lats = all.map(p => p.ll[0]), lons = all.map(p => p.ll[1]); const la0 = Math.min(...lats), la1 = Math.max(...lats), lo0 = Math.min(...lons), lo1 = Math.max(...lons);
+    const W = 1000, H = Math.round(W * ((la1 - la0) / Math.max(1e-6, (lo1 - lo0))) * Math.cos(la0 * Math.PI / 180)) || 600, pad = 30;
+    const X = lo => pad + (lo - lo0) / Math.max(1e-9, lo1 - lo0) * (W - 2 * pad), Y = la => H - pad - (la - la0) / Math.max(1e-9, la1 - la0) * (H - 2 * pad);
+    fb.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="map-svg" xmlns="http://www.w3.org/2000/svg">${pts.map(p => { const x = X(p.ll[1]), y = Y(p.ll[0]), c = ptColor(p), wc = WIL_C[p.wil] || '#444'; return p.isWell ? `<rect data-kode="${esc(p.kode)}" x="${x - 5}" y="${y - 5}" width="10" height="10" fill="${c}" stroke="${p.units.length ? wc : '#fff'}" stroke-width="${p.units.length ? 2.5 : 1}"><title>${esc(p.kode + ' ' + p.lok)}</title></rect>` : `<circle data-kode="${esc(p.kode)}" cx="${x}" cy="${y}" r="${4 + Math.sqrt(p.vol / 30000) * 6}" fill="${c}" fill-opacity=".8" stroke="${p.units.length ? wc : '#fff'}" stroke-width="${p.units.length ? 2.5 : 1}"><title>${esc(p.kode + ' ' + p.lok)}</title></circle>`; }).join('')}</svg>`;
+    fb.onclick = e => { const t = e.target.closest('[data-kode]'); if (t) { MAP.sel = t.dataset.kode; renderSelected(); } };
+  }
+  function focusPoint(kode) {
+    kode = up(kode); MAP.sel = kode; renderSelected();
+    const p = mapModel().pts.find(x => x.kode === kode); if (!p) return;
+    if (MAP.ready) { MAP.map.setView(p.ll, Math.max(MAP.map.getZoom(), 16), { animate: true }); const m = MAP.markers.get(kode); if (m) { m.openTooltip(); setTimeout(() => m.closeTooltip && m.closeTooltip(), 3500); } }
+  }
+  function renderSelected() {
+    const box = $('map-selected'); if (!box) return; const p = MAP.sel && mapModel().pts.find(x => x.kode === MAP.sel);
+    if (!p) { if (!/Titik terdekat/.test(box.innerHTML)) box.innerHTML = '<div class="empty">Klik titik di peta untuk melihat ringkasan dan aksi.</div>'; return; }
+    const r = p.r, kv = (k, v, cls) => v ? `<div class="map-kv"><span>${esc(k)}</span><b class="${cls || ''}">${v}</b></div>` : '';
+    box.innerHTML = `<div class="map-sel" style="--c:${ptColor(p)}">
+      <div class="ms-title">${p.isWell ? '🛢️' : '🌊'} <a class="hist-code" data-act="detail" data-kode="${esc(p.kode)}">${esc(p.kode)}</a> <span class="hist-wil">${esc(p.wil)}</span><span class="chip ${p.kond === 'Baik' ? 'chip-green' : p.kond === 'Kritis' ? 'chip-red' : p.kond === 'Non Irigasi' ? 'chip-gray' : 'chip-amber'}">${esc(p.kond)}</span></div>
+      ${kv('Lokasi', esc(p.lok))}${kv('Jenis', esc(r['Jenis Sumber Air'] || ''))}${kv('Volume ukur', p.vol ? fmt(Math.round(p.vol)) + ' m³' : '')}${kv('Status', esc(r['Status'] || ''))}${kv('Irigasi', esc(r['Keterangan (Aktif Irigasi/Tidak)'] || ''))}
+      ${p.isWell ? kv('Pompa', esc(p.pompa || '–')) + kv('Kondisi sumur', esc(r['Kondisi Sumur'] || '')) + (p.pump ? kv('Maintenance', p.days != null ? `${p.days} hari lalu <span class="muted">(${esc(p.pump[(RAW.sumur.meta || {}).tglH] || '')})</span>` : 'belum ada tanggal', p.days > 180 ? 'warn' : '') + kv('Pipa kolom', esc(p.pump['Jumlah Pipa Kolom (Batang)'] || '')) : '') : ''}
+      ${kv('Koordinat', p.ll[0].toFixed(6) + ', ' + p.ll[1].toFixed(6) + ` <a class="map-ext" href="https://www.google.com/maps?q=${p.ll[0]},${p.ll[1]}" target="_blank" rel="noopener">buka di Google Maps ↗</a>`)}
+      <div class="map-units">${p.units.length ? p.units.map(u => `<div class="map-unit"><span>🚜 <a class="hist-code" data-act="unit" data-i="${u._i}">${esc(u['Kode Engine'] || '–')}</a>${u['Kode Irigator'] ? ' + <a class="hist-code" data-act="hist" data-kode="' + esc(u['Kode Irigator']) + '">' + esc(u['Kode Irigator']) + '</a>' : ''} <small class="muted">${esc(u['Jenis Engine'] || '')} · sejak ${esc(u['Tanggal'] || '–')}</small></span><span class="map-unit-act"><button type="button" class="btn btn-outline" data-act="hist" data-kode="${esc(u['Kode Engine'] || u['Kode Irigator'])}">🕘</button>${window.FSEdit ? `<button type="button" class="btn btn-outline" data-act="move" data-i="${u._i}">✏️ Pindah</button>` : ''}</span></div>`).join('') : '<div class="muted">Tidak ada unit terpasang di titik ini</div>'}</div>
+      ${p.iss.length ? `<div class="map-iss-l">${p.iss.map(x => `<div>⚠️ ${esc(x.reason)}</div>`).join('')}</div>` : ''}
+      <div class="map-acts"><button type="button" class="btn btn-outline" data-act="detail" data-kode="${esc(p.kode)}">📄 Detail sumber air</button>${p.pump ? `<button type="button" class="btn btn-outline" data-act="sumur" data-kode="${esc(p.kode)}">🛢️ Catatan pompa</button>` : ''}${p.isWell && window.FSEdit ? `<button type="button" class="btn btn-outline" data-act="pump" data-kode="${esc(p.kode)}">🔄 Pindah pompa</button>` : ''}<button type="button" class="btn btn-outline" data-act="hist" data-kode="${esc(p.lok.replace(/\s+/g, ''))}">🕘 Riwayat titik</button></div>
+    </div>`;
+  }
+  window.showOnMap = function (kode) {
+    kode = up(kode); const M = mapModel(); let p = M.pts.find(x => x.kode === kode);
+    if (!p) { const D = RAW.detail && RAW.detail.rows || []; const d = D.find(x => up(x['Kode Engine']) === kode || up(x['Kode Irigator']) === kode); if (d) p = M.pts.find(x => x.units.includes(d)); }
+    if (!p) p = M.pts.find(x => up(x.lok).replace(/\s+/g, '') === kode);
+    if (!p) return toast('Titik ' + kode + ' belum punya koordinat di sheet Sumber Air', true);
+    closeModal(); mapState.wil.clear(); mapState.kond = ''; mapState.q = ''; if ($('map-q')) $('map-q').value = ''; if ($('map-kond')) $('map-kond').value = '';
+    switchTab('peta'); MAP.focus = p.kode; renderMap(); if (MAP.ready) { MAP.focus = null; setTimeout(() => focusPoint(p.kode), 80); }
+  };
 
-  window.__FS = { RAW, loadData, showHistory, openGlobalSearch, toast, esc, fmt, sumurInfo, showDetail, switchTab, closeModal: () => window.closeModal && window.closeModal(),
+  window.__FS = { RAW, loadData, showHistory, openGlobalSearch, showOnMap, toast, esc, fmt, sumurInfo, showDetail, switchTab, closeModal: () => window.closeModal && window.closeModal(),
     refreshRow: (k, r) => { r._s = RAW[k].headers.map(h => r[h]).join(' \u0001 ').toLowerCase(); dirty[k] = true; closeModal(); renderView(k); },
     removeRow: (k, r) => { RAW[k].rows = RAW[k].rows.filter(x => x !== r); dirty[k] = true; closeModal(); renderView(k); $('badge-' + k).textContent = fmt(RAW[k].rows.length); } };
 
