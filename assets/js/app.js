@@ -434,7 +434,7 @@
   function syncMsButtons(k) { document.querySelectorAll(`#view-${k} .ms`).forEach(ms => syncMsButton(k, ms)); }
   function closeAllDropdowns() { document.querySelectorAll('.ms.open').forEach(m => m.classList.remove('open')); }
   document.addEventListener('click', closeAllDropdowns);
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeAllDropdowns(); closeModal(); if (window.closeIssues) closeIssues(); } });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeAllDropdowns(); closeModal(); if (window.closeIssues) closeIssues(); if (window.closeGlobalSearch) closeGlobalSearch(); } });
 
   /* ---------- filter / sort ---------- */
   function filtered(k, skipField) {
@@ -1830,7 +1830,109 @@
     $('modal').classList.add('show');
   };
 
-  window.__FS = { RAW, loadData, showHistory, toast, esc, fmt, sumurInfo, showDetail, switchTab, closeModal: () => window.closeModal && window.closeModal(),
+  /* =====================================================================
+     PENCARIAN GLOBAL — satu kotak cari untuk semua tab (tombol 🔍, tombol "/" atau Ctrl+K)
+     ===================================================================== */
+  const GS = { q: '', sel: 0, res: [], limitPer: 6 };
+  const GS_SRC = [ // key, label, ikon, kolom judul, kolom ringkasan
+    { k: 'detail', l: 'Detail Terpasang', i: '🚜', id: r => r['Kode Engine'] || r['Kode Irigator'] || r['Lokasi'], sub: r => ['Lokasi ' + (r['Lokasi'] || '–'), r['Wil'], r['Kode Irigator'] ? 'Irrigator ' + r['Kode Irigator'] : '', r['Kode Air'] ? 'Air ' + r['Kode Air'] : ''] },
+    { k: 'mesin', l: 'Mesin', i: '⚙️', id: r => r['Kode Unit'], sub: r => [r['Spec'], r['Status'], r['Asal Mesin'], r['KONDISI'] ? 'Kondisi ' + r['KONDISI'] : ''] },
+    { k: 'irrigator', l: 'Irrigator', i: '💦', id: r => r['KODE UNIT'] || r['Kode Unit'], sub: r => [r['JENIS'] || r['Jenis'], r['STATUS'] || r['Status'], r['WILAYAH'], r['KONDISI'] ? 'Kondisi ' + r['KONDISI'] : ''] },
+    { k: 'sumber', l: 'Sumber Air', i: '🌊', id: r => r['Kode Baru'], sub: r => [r['Lokasi'] ? 'Lokasi ' + r['Lokasi'] : '', r['Jenis Sumber Air'], r['PG'], r['Pompa'] ? 'Pompa: ' + r['Pompa'] : '', r['KONDISI'] || r['Kondisi']] },
+    { k: 'sumur', l: 'Sumur Bor', i: '🛢️', id: r => (RAW.sumur.meta && RAW.sumur.meta.lokH ? r[RAW.sumur.meta.lokH] : r['LOKASI']), sub: r => [r['Kode Sumur'], r['Wilayah'], r['Status Catatan'], r['Hari Sejak Maintenance'] !== '' && r['Hari Sejak Maintenance'] != null ? r['Hari Sejak Maintenance'] + ' hari sejak maintenance' : ''] },
+    { k: 'pendukung', l: 'Unit Pendukung', i: '🚜', id: r => r['Kode Unit'], sub: r => [r['Aktivitas'], r['Wilayah']] },
+    { k: 'bergerak', l: 'Unit Bergerak', i: '🚛', id: r => r['Kode Unit'], sub: r => [r['Jenis Unit'], r['Divisi'], r['Nopol'] ? 'Nopol ' + r['Nopol'] : ''], tab: 'pendukung' }
+  ];
+  const gsNorm = v => String(v || '').toLowerCase();
+  function gsSearch(q0) {
+    const q = gsNorm(q0).trim(); if (q.length < 2) return [];
+    const terms = q.split(/\s+/).filter(Boolean), qc = q.replace(/\s+/g, '');
+    const out = [];
+    GS_SRC.forEach(src => {
+      const S = RAW[src.k]; if (!S || S.error || !S.rows.length) return;
+      const hits = [];
+      for (const r of S.rows) {
+        const id = gsNorm(src.id(r)), hay = r._s || (r._s = S.headers.map(h => r[h]).join(' \u0001 ').toLowerCase());
+        if (!terms.every(t => hay.includes(t))) continue;
+        const idc = id.replace(/\s+/g, '');
+        const score = idc === qc ? 0 : idc.startsWith(qc) ? 1 : id.includes(q) ? 2 : 3;
+        hits.push({ r, score });
+      }
+      hits.sort((a, b) => a.score - b.score);
+      if (hits.length) out.push({ src, total: hits.length, best: hits[0].score, rows: hits.slice(0, GS.limitPer).map(h => h.r) });
+    });
+    // riwayat (log)
+    try { const M = histModel(); const ev = M.ev.filter(e => terms.every(t => e._s.includes(t))); if (ev.length) out.push({ src: { k: 'riwayat', l: 'Riwayat', i: '🕘' }, total: ev.length, best: 4, rows: ev.slice(0, GS.limitPer) }); } catch (e) {}
+    out.sort((a, b) => a.best - b.best || b.total - a.total);
+    return out;
+  }
+  const gsMark = (txt, q) => { const s = esc(txt); if (!q) return s; const terms = q.trim().split(/\s+/).filter(t => t.length > 1).map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')); if (!terms.length) return s; return s.replace(new RegExp('(' + terms.join('|') + ')', 'gi'), '<mark>$1</mark>'); };
+  function gsRender() {
+    const body = $('gsBody'), q = GS.q.trim();
+    if (q.length < 2) {
+      const ex = ['SPE0002', '109D1', 'LW08027', 'DEM0032', 'Standby FM4', 'FADA'];
+      body.innerHTML = `<div class="gs-hint">Ketik minimal 2 huruf. Mencari di <b>${GS_SRC.map(s => s.l).join(', ')}</b> dan <b>Riwayat</b> sekaligus — beberapa kata = semua harus cocok.<div class="gs-ex">${ex.map(e => `<button type="button" class="chip chip-gray" data-ex="${e}">${e}</button>`).join('')}</div></div>`;
+      $('gsInfo').textContent = ''; GS.res = []; return;
+    }
+    GS.res = gsSearch(q); const flat = []; let n = 0;
+    body.innerHTML = GS.res.length ? GS.res.map(g => `<div class="gs-group"><div class="gs-gh"><span>${g.src.i} ${esc(g.src.l)}</span><span class="muted">${fmt(g.total)} hasil${g.total > g.rows.length ? ` · ${g.rows.length} teratas` : ''}</span></div>${g.rows.map(r => {
+      const idx = n++;
+      if (g.src.k === 'riwayat') { flat.push({ k: 'riwayat', ev: r }); return `<button type="button" class="gs-item" data-i="${idx}"><span class="gs-ii" style="--c:${HT[r.type].c}">${HT[r.type].i}</span><span class="gs-it"><b>${gsMark(HT[r.type].l + ' · ' + [r.eng, r.irr].filter(Boolean).join(' + ') + (r.type === 'POMPA' ? r.to.lok : ''), q)}</b><small>${gsMark(histDate(r.t) + ' · ' + (r.from.lok ? r.from.lok + ' → ' : '') + (r.to.lok || 'Bengkel') + (r.ket ? ' · ' + r.ket : ''), q)}</small></span></button>`; }
+      flat.push({ k: g.src.k, r, tab: g.src.tab || g.src.k });
+      const sub = g.src.sub(r).filter(Boolean).join(' · ');
+      return `<button type="button" class="gs-item" data-i="${idx}"><span class="gs-ii">${g.src.i}</span><span class="gs-it"><b>${gsMark(g.src.id(r) || '(tanpa kode)', q)}</b><small>${gsMark(sub, q)}</small></span><span class="gs-go">${esc(g.src.l)} →</span></button>`;
+    }).join('')}${g.total > g.rows.length ? `<button type="button" class="gs-all" data-k="${g.src.tab || g.src.k}">Lihat semua ${fmt(g.total)} di tab ${esc(g.src.l)} →</button>` : ''}</div>`).join('')
+      : `<div class="gs-hint">Tidak ada hasil untuk "<b>${esc(q)}</b>".</div>`;
+    GS.flat = flat; GS.sel = Math.min(GS.sel, flat.length - 1); if (GS.sel < 0) GS.sel = 0; gsHl();
+    $('gsInfo').textContent = GS.res.length ? fmt(GS.res.reduce((a, g) => a + g.total, 0)) + ' hasil di ' + GS.res.length + ' bagian' : '';
+  }
+  function gsHl() { document.querySelectorAll('#gsBody .gs-item').forEach((el, i) => { el.classList.toggle('sel', i === GS.sel); if (i === GS.sel) el.scrollIntoView({ block: 'nearest' }); }); }
+  function gsOpenItem(it) {
+    if (!it) return; closeGlobalSearch();
+    if (it.k === 'riwayat') { switchTab('riwayat'); const code = it.ev.eng || it.ev.to.lok; if (code) showHistory(code); return; }
+    const k = it.k, r = it.r;
+    if (k === 'bergerak' || k === 'pendukung') {
+      switchTab('pendukung'); const id = String(r['Kode Unit'] || '');
+      if (k === 'bergerak' && typeof pendState !== 'undefined') pendState.sec = 'bergerak';
+      pendState.wil.clear(); pendState.jenis.clear(); pendState.akt.clear(); pendState.div.clear(); pendState.bjenis.clear(); pendState.bstat.clear(); pendState.q = id.toLowerCase();
+      renderPend(); document.querySelectorAll('.pend-q').forEach(i => { i.value = id; });
+      setTimeout(() => { const row = [...document.querySelectorAll('#view-pendukung tbody tr')].find(x => [...x.cells].some(c => c.textContent.trim() === id)); if (row) { row.classList.add('row-hl'); row.scrollIntoView({ block: 'center', behavior: 'smooth' }); setTimeout(() => row.classList.remove('row-hl'), 3000); } }, 50);
+      return;
+    }
+    switchTab(k); if (!state[k]) return;
+    const src = GS_SRC.find(s => s.k === k), id = src ? String(src.id(r) || '') : '';
+    resetFilters(k); state[k].search = id; if ($(k + '-search')) $(k + '-search').value = id; renderView(k); showDetail(k, r._i);
+  }
+  window.openGlobalSearch = function (q) {
+    const m = $('gsModal'); if (!m) return; m.classList.add('show'); const inp = $('gsInput');
+    if (typeof q === 'string') { inp.value = q; GS.q = q; }
+    GS.sel = 0; gsRender(); setTimeout(() => { inp.focus(); inp.select(); }, 30);
+  };
+  window.closeGlobalSearch = function () { const m = $('gsModal'); if (m) m.classList.remove('show'); };
+  (function initGS() {
+    const m = $('gsModal'); if (!m) return;
+    const inp = $('gsInput');
+    inp.addEventListener('input', debounce(() => { GS.q = inp.value; GS.sel = 0; gsRender(); }, 120));
+    inp.addEventListener('keydown', e => {
+      if (e.key === 'ArrowDown') { e.preventDefault(); GS.sel = Math.min((GS.flat || []).length - 1, GS.sel + 1); gsHl(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); GS.sel = Math.max(0, GS.sel - 1); gsHl(); }
+      else if (e.key === 'Enter') { e.preventDefault(); gsOpenItem((GS.flat || [])[GS.sel]); }
+      else if (e.key === 'Escape') { closeGlobalSearch(); }
+    });
+    m.addEventListener('click', e => {
+      if (e.target === m) { closeGlobalSearch(); return; }
+      const ex = e.target.closest('[data-ex]'); if (ex) { inp.value = ex.dataset.ex; GS.q = ex.dataset.ex; GS.sel = 0; gsRender(); inp.focus(); return; }
+      const it = e.target.closest('.gs-item'); if (it) { gsOpenItem((GS.flat || [])[+it.dataset.i]); return; }
+      const all = e.target.closest('.gs-all'); if (all) { const k = all.dataset.k, q = GS.q.trim(); closeGlobalSearch(); switchTab(k); if (k === 'pendukung') { pendState.q = q.toLowerCase(); document.querySelectorAll('.pend-q').forEach(i => { i.value = q; }); renderPend(); } else if (state[k]) { resetFilters(k); state[k].search = q; if ($(k + '-search')) $(k + '-search').value = q; renderView(k); } }
+    });
+    document.addEventListener('keydown', e => {
+      const tag = (e.target.tagName || '').toLowerCase(), typing = tag === 'input' || tag === 'textarea' || tag === 'select' || e.target.isContentEditable;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openGlobalSearch(); return; }
+      if (e.key === '/' && !typing && !document.querySelector('.modal-bg.show')) { e.preventDefault(); openGlobalSearch(); }
+    });
+  })();
+
+  window.__FS = { RAW, loadData, showHistory, openGlobalSearch, toast, esc, fmt, sumurInfo, showDetail, switchTab, closeModal: () => window.closeModal && window.closeModal(),
     refreshRow: (k, r) => { r._s = RAW[k].headers.map(h => r[h]).join(' \u0001 ').toLowerCase(); dirty[k] = true; closeModal(); renderView(k); },
     removeRow: (k, r) => { RAW[k].rows = RAW[k].rows.filter(x => x !== r); dirty[k] = true; closeModal(); renderView(k); $('badge-' + k).textContent = fmt(RAW[k].rows.length); } };
 
