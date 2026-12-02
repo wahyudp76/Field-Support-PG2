@@ -2201,7 +2201,7 @@
     // kesiapan unit
     const iSt = I.length && I[0]['STATUS'] !== undefined ? 'STATUS' : 'Status';
     L.push(''); L.push('*⚙️ KESIAPAN UNIT*');
-    L.push('• Mesin: ' + fmt(M.length) + ' (' + fmt(n(M, 'Status', /terpasang/i)) + ' terpasang · ' + fmt(n(M, 'Status', /standby/i)) + ' standby' + (n(M, 'Status', /rusak|perbaikan/i) ? ' · ' + fmt(n(M, 'Status', /rusak|perbaikan/i)) + ' rusak/perbaikan' : '') + (n(M, 'KONDISI', /kritis/i) ? ' · ' + fmt(n(M, 'KONDISI', /kritis/i)) + ' kritis' : '') + ')');
+    L.push('• Mesin: ' + fmt(M.length) + ' (' + fmt(n(M, 'Status', /terpasang/i)) + ' terpasang · ' + fmt(n(M, 'Status', /standby/i)) + ' standby' + (n(M, 'Status', /rusak|perbaikan/i) ? ' · ' + fmt(n(M, 'Status', /rusak|perbaikan/i)) + ' rusak/perbaikan' : '') + ')');
     L.push('• Irrigator: ' + fmt(I.length) + ' (' + fmt(n(I, iSt, /terpasang/i)) + ' terpasang · ' + fmt(n(I, iSt, /standby/i)) + ' standby' + (n(I, iSt, /rusak/i) ? ' · ' + fmt(n(I, iSt, /rusak/i)) + ' rusak' : '') + ')');
     // sumur bor
     const wells = S.filter(r => /deep|sumur|bor/i.test(r['Jenis Sumber Air'] || ''));
