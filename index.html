@@ -6,17 +6,17 @@
 <meta name="description" content="Dashboard monitoring Field Support Irigasi PG 2 — unit terpasang, sumber air, mesin, dan irrigator.">
 <title>Dashboard Field Support Irigasi PG 2</title>
 <!-- PWA & Icons -->
-<link rel="icon" type="image/svg+xml" href="assets/icons/favicon.svg?v=78">
-<link rel="icon" type="image/x-icon" href="assets/icons/favicon.ico?v=78">
-<link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png?v=78">
-<link rel="icon" type="image/png" sizes="16x16" href="assets/icons/favicon-16.png?v=78">
-<link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png?v=78">
-<link rel="apple-touch-icon" sizes="152x152" href="assets/icons/icon-152.png?v=78">
-<link rel="apple-touch-icon" sizes="144x144" href="assets/icons/icon-144.png?v=78">
+<link rel="icon" type="image/svg+xml" href="assets/icons/favicon.svg?v=79">
+<link rel="icon" type="image/x-icon" href="assets/icons/favicon.ico?v=79">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png?v=79">
+<link rel="icon" type="image/png" sizes="16x16" href="assets/icons/favicon-16.png?v=79">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png?v=79">
+<link rel="apple-touch-icon" sizes="152x152" href="assets/icons/icon-152.png?v=79">
+<link rel="apple-touch-icon" sizes="144x144" href="assets/icons/icon-144.png?v=79">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#1f2937">
 <meta name="msapplication-TileColor" content="#1f2937">
-<meta name="msapplication-TileImage" content="assets/icons/icon-144.png?v=78">
+<meta name="msapplication-TileImage" content="assets/icons/icon-144.png?v=79">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -29,23 +29,24 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"></noscript>
-<link rel="stylesheet" href="assets/css/style.css?v=78">
+<link rel="stylesheet" href="assets/css/style.css?v=79">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" crossorigin="anonymous" defer></script>
 </head>
 <body data-theme="light">
 
-<div id="loader"><div style="text-align:center"><div class="spinner"><img src="assets/icons/logo-white-192.png?v=78" alt="" width="34" height="34"></div><div style="color:var(--muted);font-size:14px">Menyinkronkan data dari Google Spreadsheet…</div></div></div>
+<div id="loader"><div style="text-align:center"><div class="spinner"><img src="assets/icons/logo-white-192.png?v=79" alt="" width="34" height="34"></div><div style="color:var(--muted);font-size:14px">Menyinkronkan data dari Google Spreadsheet…</div></div></div>
 <div class="toast" id="toast"></div>
 
 <header>
   <div class="brand">
-    <div class="logo"><img src="assets/icons/logo-white-192.png?v=78" alt="Logo Field Support Irigasi PG 2" width="30" height="30"></div>
+    <div class="logo"><img src="assets/icons/logo-white-192.png?v=79" alt="Logo Field Support Irigasi PG 2" width="30" height="30"></div>
     <div><h1>Field Support Irigasi PG 2</h1><p>Monitoring Unit Terpasang · Sumber Air · Mesin · Irrigator</p></div>
   </div>
   <div class="hdr-actions">
     <span class="sync"><span class="dot" id="syncDot"></span><span id="syncInfo">Sinkron…</span></span>
     <button class="btn btn-warn" id="issuesBtn" style="display:none" title="Peringatan kualitas data">⚠️ <span id="issuesCount">0</span> <span class="t">peringatan data</span></button>
     <button class="btn btn-glass" id="installBtn" style="display:none" title="Pasang sebagai aplikasi">📲 <span class="t">Install</span></button>
+    <button class="btn btn-glass" id="rptBtn" onclick="openReport()" title="Ringkasan harian siap kirim (WhatsApp)">📋 <span class="t">Ringkasan</span></button>
     <button class="btn btn-glass" id="gsBtn" onclick="openGlobalSearch()" title="Cari di semua tab (tekan / atau Ctrl+K)">🔍 <span class="t">Cari</span></button>
     <button class="btn btn-glass" id="themeBtn" onclick="toggleTheme()">🌙 <span class="t">Tema</span></button>
     <button class="btn btn-glass" onclick="exportCSV()">⬇ <span class="t">Export CSV</span></button>
@@ -69,7 +70,7 @@
 <main>
   <div class="panel">
     <section class="view active" id="view-overview">
-      <div class="ov-sec-title">Lapangan <span>titik irigasi · sumber air · sumur bor · pipa</span></div>
+      <div class="ov-sec-title">Lapangan <span>titik irigasi · sumber air · sumur bor · pipa</span><button type="button" class="btn btn-outline ov-rpt" onclick="openReport()">📋 Ringkasan harian siap kirim</button></div>
       <div class="ov-hero" id="ov-kpis"></div>
       <div class="ov-sec-title">Peralatan &amp; Armada <span>mesin · irrigator · unit pendukung</span></div>
       <div class="ov-hero sec" id="ov-kpis2"></div>
@@ -112,6 +113,20 @@
   </footer>
 </main>
 
+<div class="modal-bg" id="rptModal">
+  <div class="modal rpt-modal" role="dialog" aria-label="Ringkasan harian">
+    <header><h3>📋 Ringkasan Harian Siap Kirim</h3><button class="btn btn-outline" type="button" onclick="closeReport()">✕</button></header>
+    <div class="rpt-body">
+      <div class="rpt-opts">
+        <div class="rpt-opt"><label>Periode kegiatan</label><div class="rpt-seg" id="rpt-period"><button type="button" data-p="today" class="on">Hari ini</button><button type="button" data-p="yesterday">Kemarin</button><button type="button" data-p="7">7 hari</button></div></div>
+        <div class="rpt-opt"><label>Format</label><div class="rpt-seg" id="rpt-mode"><button type="button" data-m="full" class="on">Lengkap</button><button type="button" data-m="short">Ringkas</button></div></div>
+        <div class="rpt-opt rpt-note" id="rpt-note"></div>
+      </div>
+      <textarea id="rpt-text" spellcheck="false" readonly></textarea>
+      <div class="rpt-acts"><button type="button" class="btn btn-primary" id="rpt-copy">📋 Salin teks</button><button type="button" class="btn btn-outline" id="rpt-wa">💬 Buka WhatsApp</button><button type="button" class="btn btn-outline" id="rpt-share" hidden>📤 Bagikan…</button><span class="muted" id="rpt-len"></span></div>
+    </div>
+  </div>
+</div>
 <div class="modal-bg gs-bg" id="gsModal">
   <div class="modal gs-modal" role="dialog" aria-label="Pencarian global">
     <div class="gs-head"><span class="gs-ico">🔍</span><input type="search" id="gsInput" placeholder="Cari kode unit, lokasi, kode air, nopol, pengguna… (mis. SPE0002, 109D1, LW08027)" autocomplete="off" spellcheck="false"><kbd class="gs-kbd">Esc</kbd><button class="btn btn-outline gs-close" type="button" onclick="closeGlobalSearch()">✕</button></div>
@@ -143,10 +158,10 @@
   </div>
 </div>
 
-<script src="assets/js/config.js?v=78" defer></script>
-<script src="assets/js/data.js?v=78" defer></script>
-<script src="assets/js/edit.js?v=78" defer></script>
-<script src="assets/js/app.js?v=78" defer></script>
+<script src="assets/js/config.js?v=79" defer></script>
+<script src="assets/js/data.js?v=79" defer></script>
+<script src="assets/js/edit.js?v=79" defer></script>
+<script src="assets/js/app.js?v=79" defer></script>
 <script>
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

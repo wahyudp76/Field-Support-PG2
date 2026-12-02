@@ -437,7 +437,7 @@
   function syncMsButtons(k) { document.querySelectorAll(`#view-${k} .ms`).forEach(ms => syncMsButton(k, ms)); }
   function closeAllDropdowns() { document.querySelectorAll('.ms.open').forEach(m => m.classList.remove('open')); }
   document.addEventListener('click', closeAllDropdowns);
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeAllDropdowns(); closeModal(); if (window.closeIssues) closeIssues(); if (window.closeGlobalSearch) closeGlobalSearch(); } });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeAllDropdowns(); closeModal(); if (window.closeIssues) closeIssues(); if (window.closeGlobalSearch) closeGlobalSearch(); if (window.closeReport) closeReport(); } });
 
   /* ---------- filter / sort ---------- */
   function filtered(k, skipField) {
@@ -2158,7 +2158,88 @@
     switchTab('peta'); MAP.focus = p.kode; renderMap(); if (MAP.ready) { MAP.focus = null; setTimeout(() => focusPoint(p.kode), 80); }
   };
 
-  window.__FS = { RAW, loadData, showHistory, openGlobalSearch, showOnMap, toast, esc, fmt, sumurInfo, showDetail, switchTab, closeModal: () => window.closeModal && window.closeModal(),
+  /* =====================================================================
+     RINGKASAN HARIAN SIAP KIRIM (WhatsApp) — teks dari data yang sedang dimuat; tidak menulis ke spreadsheet
+     ===================================================================== */
+  const RPT = { period: 'today', mode: 'full' };
+  const WIL_AW = ['AW08', 'AW09', 'AW10', 'AW11', 'AW12', 'AW13', 'AW14', 'AW15'];
+  const dayStart = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
+  function rptRange() {
+    const now = new Date(), t0 = dayStart(now);
+    if (RPT.period === 'yesterday') { const y = new Date(t0); y.setDate(y.getDate() - 1); return { a: y, b: t0, label: 'KEMARIN (' + y.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' }) + ')' }; }
+    if (RPT.period === '7') { const y = new Date(t0); y.setDate(y.getDate() - 6); return { a: y, b: new Date(now.getTime() + 1), label: '7 HARI TERAKHIR (' + y.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' }) + '–' + now.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' }) + ')' }; }
+    return { a: t0, b: new Date(now.getTime() + 1), label: 'HARI INI' };
+  }
+  function buildReport() {
+    const D = RAW.detail && !RAW.detail.error ? RAW.detail.rows : [], M = RAW.mesin && !RAW.mesin.error ? RAW.mesin.rows : [], I = RAW.irrigator && !RAW.irrigator.error ? RAW.irrigator.rows : [], S = RAW.sumber && !RAW.sumber.error ? RAW.sumber.rows.filter(r => r['PG'] === 'PG2') : [];
+    const now = new Date(), L = [];
+    const n = (arr, k, re) => arr.filter(x => re.test(String(x[k] || ''))).length;
+    L.push('*LAPORAN HARIAN FIELD SUPPORT IRIGASI PG 2*');
+    L.push(now.toLocaleDateString('id-ID', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }) + ' · ' + now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB');
+    // unit terpasang
+    const wil = {}; D.forEach(r => { const w = String(r['Wil'] || '').trim().toUpperCase() || '(tanpa Wil)'; wil[w] = (wil[w] || 0) + 1; });
+    const nAW = WIL_AW.reduce((a, w) => a + (wil[w] || 0), 0), others = Object.keys(wil).filter(w => !WIL_AW.includes(w)).sort();
+    L.push(''); L.push('*🚜 UNIT TERPASANG: ' + fmt(D.length) + '*');
+    L.push('AW08–AW15: ' + fmt(nAW) + (others.length ? ' · ' + others.map(w => w + ' ' + fmt(wil[w])).join(' · ') : ''));
+    const has = WIL_AW.filter(w => wil[w]), zero = WIL_AW.filter(w => !wil[w]);
+    if (has.length) L.push(has.map(w => '• ' + w + ': ' + fmt(wil[w])).join('   '));
+    if (zero.length && RPT.mode === 'full') L.push('• ' + compressWil(zero) + ': 0');
+    // kegiatan
+    const R = rptRange(); let ev = [];
+    try { ev = histModel().ev.filter(e => e.ts >= R.a.getTime() && e.ts < R.b.getTime() && e.type !== 'KOREKSI' && e.type !== 'POMPA'); } catch (e) {}
+    const byT = t => ev.filter(e => e.type === t);
+    L.push(''); L.push('*🔄 KEGIATAN ' + R.label + ' (' + fmt(ev.length) + ' kejadian)*');
+    if (!ev.length) L.push('• Tidak ada perubahan tercatat');
+    else {
+      const sec = (t, lbl, f) => { const a = byT(t); L.push('• ' + lbl + ': ' + fmt(a.length)); if (RPT.mode === 'full' && a.length) groupWil(a, f).forEach(x => L.push('  ' + x)); };
+      sec('PASANG', 'Pasang', e => [e.to.wil, (e.eng || e.irr || '?') + ' (' + e.to.lok + ')']);
+      sec('PINDAH', 'Pindah', e => [e.to.wil || e.from.wil, (e.eng || e.irr || '?') + ' (' + e.from.lok + ' → ' + e.to.lok + ')']);
+      sec('TARIK', 'Tarik ke bengkel', e => [e.from.wil, (e.eng || e.irr || '?') + ' (' + e.from.lok + ')']);
+      if (byT('TUKAR').length) sec('TUKAR', 'Tukar unit', e => [e.to.wil || e.from.wil, (e.eng || e.irr || '?') + ' (' + e.to.lok + ')' + (e.tag ? ' ' + e.tag : '')]);
+      const pm = ev.filter(e => e.type === 'POMPA'); if (pm.length) L.push('• Pindah pompa sumur: ' + fmt(pm.length));
+    }
+    // kesiapan unit
+    const iSt = I.length && I[0]['STATUS'] !== undefined ? 'STATUS' : 'Status';
+    L.push(''); L.push('*⚙️ KESIAPAN UNIT*');
+    L.push('• Mesin: ' + fmt(M.length) + ' (' + fmt(n(M, 'Status', /terpasang/i)) + ' terpasang · ' + fmt(n(M, 'Status', /standby/i)) + ' standby' + (n(M, 'Status', /rusak|perbaikan/i) ? ' · ' + fmt(n(M, 'Status', /rusak|perbaikan/i)) + ' rusak/perbaikan' : '') + (n(M, 'KONDISI', /kritis/i) ? ' · ' + fmt(n(M, 'KONDISI', /kritis/i)) + ' kritis' : '') + ')');
+    L.push('• Irrigator: ' + fmt(I.length) + ' (' + fmt(n(I, iSt, /terpasang/i)) + ' terpasang · ' + fmt(n(I, iSt, /standby/i)) + ' standby' + (n(I, iSt, /rusak/i) ? ' · ' + fmt(n(I, iSt, /rusak/i)) + ' rusak' : '') + ')');
+    // sumur bor
+    const wells = S.filter(r => /deep|sumur|bor/i.test(r['Jenis Sumber Air'] || ''));
+    L.push(''); L.push('*🛢️ SUMUR BOR: ' + fmt(wells.length) + '*');
+    L.push('• Ada pompa: ' + fmt(n(wells, 'Pompa', /ada/i)));
+    L.push('• Kosong: ' + fmt(n(wells, 'Pompa', /kosong/i)));
+    L.push('• Rusak: ' + fmt(n(wells, 'Pompa', /rusak/i)));
+    const other = wells.length - n(wells, 'Pompa', /ada|kosong|rusak/i); if (other > 0) L.push('• Belum diisi: ' + fmt(other));
+    L.push(''); L.push('Dashboard: https://wahyudp76.github.io/Field-Support-PG2/');
+    return L.join('\n');
+  }
+  function compressWil(arr) { // AW09,AW10,AW11,AW13 → AW09–AW11, AW13
+    const idx = arr.map(w => WIL_AW.indexOf(w)).sort((a, b) => a - b), out = []; let s = idx[0], p = idx[0];
+    for (let i = 1; i <= idx.length; i++) { if (idx[i] === p + 1) { p = idx[i]; continue; } out.push(s === p ? WIL_AW[s] : WIL_AW[s] + '–' + WIL_AW[p]); s = p = idx[i]; }
+    return out.join(', ');
+  }
+  function groupWil(list, f) { const g = {}; list.forEach(e => { const [w, txt] = f(e); const k = w || '(tanpa Wil)'; (g[k] = g[k] || []).push(txt); }); return Object.keys(g).sort().map(w => w + ': ' + g[w].join(', ')); }
+  function renderReport() {
+    const ta = $('rpt-text'); if (!ta) return; const txt = buildReport(); ta.value = txt;
+    $('rpt-len').textContent = txt.length + ' karakter · ' + txt.split('\n').length + ' baris';
+    const R = rptRange(); $('rpt-note').textContent = 'Kegiatan diambil dari sheet Log Perpindahan (aksi lewat dashboard). Data lain sesuai sinkron terakhir' + (lastSyncAt ? ' ' + new Date(lastSyncAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '') + '.';
+    document.querySelectorAll('#rpt-period button').forEach(b => b.classList.toggle('on', b.dataset.p === RPT.period));
+    document.querySelectorAll('#rpt-mode button').forEach(b => b.classList.toggle('on', b.dataset.m === RPT.mode));
+  }
+  window.openReport = function () { const m = $('rptModal'); if (!m) return; renderReport(); m.classList.add('show'); if (navigator.share) $('rpt-share').hidden = false; };
+  window.closeReport = function () { const m = $('rptModal'); if (m) m.classList.remove('show'); };
+  (function initReport() {
+    const m = $('rptModal'); if (!m) return;
+    m.addEventListener('click', e => { if (e.target === m) closeReport(); });
+    $('rpt-period').onclick = e => { const b = e.target.closest('button'); if (b) { RPT.period = b.dataset.p; renderReport(); } };
+    $('rpt-mode').onclick = e => { const b = e.target.closest('button'); if (b) { RPT.mode = b.dataset.m; renderReport(); } };
+    const copy = async () => { const t = $('rpt-text').value; try { await navigator.clipboard.writeText(t); toast('Ringkasan tersalin — tinggal tempel di WhatsApp ✔'); } catch (e) { const ta = $('rpt-text'); ta.removeAttribute('readonly'); ta.select(); document.execCommand('copy'); ta.setAttribute('readonly', ''); toast('Ringkasan tersalin ✔'); } };
+    $('rpt-copy').onclick = copy;
+    $('rpt-wa').onclick = () => { window.open('https://wa.me/?text=' + encodeURIComponent($('rpt-text').value), '_blank', 'noopener'); };
+    $('rpt-share').onclick = async () => { try { await navigator.share({ title: 'Laporan Harian Field Support Irigasi PG 2', text: $('rpt-text').value }); } catch (e) { if (e.name !== 'AbortError') copy(); } };
+  })();
+
+  window.__FS = { RAW, loadData, showHistory, openGlobalSearch, showOnMap, openReport, toast, esc, fmt, sumurInfo, showDetail, switchTab, closeModal: () => window.closeModal && window.closeModal(),
     refreshRow: (k, r) => { r._s = RAW[k].headers.map(h => r[h]).join(' \u0001 ').toLowerCase(); dirty[k] = true; closeModal(); renderView(k); },
     removeRow: (k, r) => { RAW[k].rows = RAW[k].rows.filter(x => x !== r); dirty[k] = true; closeModal(); renderView(k); $('badge-' + k).textContent = fmt(RAW[k].rows.length); } };
 

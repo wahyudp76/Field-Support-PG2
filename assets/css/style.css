@@ -714,3 +714,17 @@ button,.btn,.tab,.ms-btn,.chip[data-f],.pager button{touch-action:manipulation;-
 @media(max-width:1100px){.map-side{grid-template-columns:1fr}}
 @media(max-width:900px){.map-hero{grid-template-columns:repeat(2,minmax(0,1fr))}.map-base{margin-left:0}}
 @media(max-width:600px){.map-hero{grid-template-columns:1fr 1fr}.map-stage{height:62vh;min-height:320px}.map-legend{font-size:10px;max-width:200px;padding:6px 8px}.map-toolbar{padding:8px}.map-kv{flex-direction:column;gap:0}.map-kv b{text-align:left}}
+
+/* ===== Ringkasan harian ===== */
+.ov-sec-title .ov-rpt{margin-left:auto;font-size:12px;padding:5px 11px;text-transform:none;letter-spacing:0;font-weight:600}
+.rpt-modal{width:min(720px,100%)}
+.rpt-body{padding:14px 18px;display:grid;gap:12px}
+.rpt-opts{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:flex-end}
+.rpt-opt label{display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);font-weight:700;margin-bottom:5px}
+.rpt-seg{display:inline-flex;border:1px solid var(--border);border-radius:9px;overflow:hidden;background:var(--panel2)}
+.rpt-seg button{font:inherit;font-size:12px;padding:6px 12px;border:0;background:none;color:var(--muted);cursor:pointer;border-right:1px solid var(--border)}
+.rpt-seg button:last-child{border-right:0}.rpt-seg button.on{background:var(--panel);color:var(--g900);font-weight:700;box-shadow:inset 0 -2px 0 var(--g500)}
+.rpt-note{flex:1 1 220px;font-size:11.5px;color:var(--muted);line-height:1.45}
+#rpt-text{width:100%;min-height:360px;max-height:52vh;font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding:12px 14px;border:1px solid var(--border);border-radius:10px;background:#f7f8fa;color:var(--g900);resize:vertical;white-space:pre;overflow:auto}
+.rpt-acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.rpt-acts .muted{margin-left:auto;font-size:11px}
+@media(max-width:600px){.ov-sec-title{flex-wrap:wrap}.ov-sec-title .ov-rpt{margin-left:0;width:100%}.rpt-body{padding:12px}#rpt-text{min-height:260px;font-size:12px;white-space:pre-wrap}.rpt-acts .btn{flex:1 1 auto}.rpt-acts .muted{width:100%;margin-left:0}}
