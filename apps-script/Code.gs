@@ -821,6 +821,18 @@ function snapshotTrend_(ss, source) {
     headers.forEach(function (h, j) { if (h && c.wil.hasOwnProperty(h)) line[j] = c.wil[h]; else if (h && j >= 3 && h !== 'Sumber' && h !== 'Waktu Catat' && h !== 'AW08-AW15' && /^[A-Z0-9]+$/.test(h)) line[j] = 0; });
     if (cSrc) line[cSrc - 1] = String(source || '');
     if (cAt) line[cAt - 1] = now;
+    // Idempoten: bila baris hari ini sudah berisi angka yang sama, jangan tulis ulang.
+    // (dulu setiap kali dashboard dibuka/Sync selalu menulis → kuota Apps Script & revisi sheet membengkak)
+    if (lastRow >= 2 && row <= lastRow) {
+      var cur = sh.getRange(row, 1, 1, headers.length).getValues()[0];
+      var same = Number(cur[cTot - 1]) === Number(c.total);
+      if (same && cAw) same = Number(cur[cAw - 1]) === Number(c.aw);
+      if (same) headers.forEach(function (h, j) {
+        if (!same || !h || !c.wil.hasOwnProperty(h)) return;
+        if (Number(cur[j]) !== Number(c.wil[h])) same = false;
+      });
+      if (same) return { ok: true, skipped: true, changed: false, date: todayKey, row: row, total: c.total, aw: c.aw };
+    }
     sh.getRange(row, 1, 1, headers.length).setValues([line]);
     sh.getRange(row, cT).setNumberFormat('yyyy-mm-dd'); if (cAt) sh.getRange(row, cAt).setNumberFormat('yyyy-mm-dd hh:mm:ss');
     SpreadsheetApp.flush();

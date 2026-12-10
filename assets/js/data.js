@@ -25,6 +25,14 @@
     return rows;
   }
 
+  /* ---------- Normalisasi teks sel ----------
+   * Google Sheets sering menyimpan spasi di awal/akhir (" Ukur ", "109d1  ") dan NBSP.
+   * Tanpa normalisasi, nilai tersebut menjadi kategori terpisah di grafik/filter dan
+   * membuat KPI berbasis pola awal string (mis. /^ukur/) salah hitung. */
+  function cleanCell(v) {
+    return String(v == null ? '' : v).replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+
   /* ---------- Konversi angka format Indonesia "130.317,78" → 130317.78 ---------- */
   function toNumber(v) {
     if (typeof v === 'number') return v;
@@ -181,11 +189,19 @@
     // Pengaman: bila nama sheet tidak ada, gviz diam-diam mengembalikan sheet PERTAMA → deteksi lewat kolom kunci agar tidak menampilkan data yang salah
     const must = cfg.keyHeader || cfg.endHeader;
     if (must && !headers.some(h => h.toLowerCase() === String(must).toLowerCase())) throw new Error('Sheet "' + cfg.name + '" tidak berisi kolom "' + must + '" — nama sheet berubah atau spreadsheet mengembalikan sheet lain');
+    // Sidik jari kolom: bila nama sheet salah, gviz diam-diam mengembalikan sheet PERTAMA.
+    // Kolom kunci tunggal (endHeader) bisa kebetulan ada di sheet lain, jadi diperiksa beberapa kolom.
+    const need = (cfg.mustCols || []).map(String);
+    if (need.length) {
+      const low = headers.map(h => h.toLowerCase());
+      const miss = need.filter(m => !low.includes(m.toLowerCase()));
+      if (miss.length) throw new Error('Sheet "' + cfg.name + '" tidak cocok — kolom ' + miss.map(m => '"' + m + '"').join(', ') + ' tidak ditemukan (nama sheet berubah / sheet lain dikembalikan)');
+    }
 
     // simpan nomor baris sheet asli (header = baris 1) agar baris kosong di tengah tidak menggeser nomor baris
     const sheetRow = []; const body = [];
     raw.slice(1).forEach((r0, i0) => { const r = r0.slice(0, last); if (r.some(c => String(c).trim() !== '')) { body.push(r); sheetRow.push(i0 + 2); } });
-    const colVals = j => body.map(r => (r[j] == null ? '' : String(r[j]).trim()));
+    const colVals = j => body.map(r => cleanCell(r[j]));
 
     // Deteksi per kolom: tanggal, angka, komponen A/B/C
     const dateOrder = {}, numFmt = {}, compCols = [];
@@ -206,7 +222,7 @@
     const rows = body.map((r, i) => {
       const o = { _i: i, _row: sheetRow[i], _num: {}, _flag: null };
       headers.forEach((h, j) => {
-        let v = r[j] == null ? '' : String(r[j]).trim();
+        let v = cleanCell(r[j]);
         if (dateOrder[h] && v) {
           const iso = toISODate(v, dateOrder[h]);
           if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
@@ -230,6 +246,28 @@
       });
       return o;
     });
+    // Domain nilai sah (config.domains): nilai di luar daftar = salah isi → dikosongkan + dilaporkan
+    const dom = (APP_CONFIG.domains || {})[key];
+    if (dom) Object.keys(dom).forEach(h => {
+      if (!headers.includes(h)) return;
+      const canon = new Map(dom[h].map(x => [String(x).toLowerCase(), x]));
+      const bad = new Map(); // nilai salah → dikumpulkan agar 1 temuan per nilai, bukan per baris
+      rows.forEach(r => {
+        const raw = cleanCell(r[h]); if (!raw) return;
+        const c = canon.get(raw.toLowerCase());
+        if (c) { r[h] = c; return; }
+        r[h] = '';
+        const k = raw.toLowerCase();
+        if (!bad.has(k)) bad.set(k, { raw: raw, rows: [] });
+        bad.get(k).rows.push(r._row || r._i + 2);
+      });
+      bad.forEach(v => issues.push({
+        row: v.rows[0], col: h, value: v.raw, level: 'info', rows: v.rows,
+        reason: 'Nilai di luar daftar kolom ' + h + ' (' + v.rows.length + ' baris: ' + v.rows.slice(0, 6).join(', ') + (v.rows.length > 6 ? ', …' : '') + ') — tidak dihitung di KPI/grafik',
+        suggest: 'Ganti di spreadsheet dengan salah satu: ' + dom[h].join(' / ')
+      }));
+    });
+
     // Nilai ekstrem: > 50× median kolom (hanya kolom desimal, ≥ 20 data) → kemungkinan salah pemisah (130.317,78 ditulis 130317,78 ×1000 dst.)
     Object.keys(numFmt).forEach(h => {
       if (numFmt[h] === 'int' || /koordinat|tahun|no/i.test(h)) return;
@@ -259,7 +297,8 @@
       if (!headers.includes('Kondisi Komponen')) headers.push('Kondisi Komponen');
       if (!headers.includes('Komponen Bermasalah')) headers.push('Komponen Bermasalah');
     }
-    issues.forEach(x => { x.id = rows[x.row - 2][idCol] || ''; x.sheet = cfg.name; });
+    const bySheetRow = new Map(rows.map(r => [r._row, r]));
+    issues.forEach(x => { const rr = bySheetRow.get(x.row) || rows[x.row - 2] || {}; x.id = (idCol ? rr[idCol] : '') || ''; x.sheet = cfg.name; });
     return { key, name: cfg.name, headers, rows, issues, meta: { dateOrder, numFmt, compCols, idCol, fetchedAt: Date.now() } };
   }
 
@@ -277,5 +316,5 @@
     return out;
   }
 
-  global.DataLayer = { fetchAll, fetchSheet, parseCSV, toNumber, toISODate, detectDateOrder, detectNumFormat, classifyNum, checkNum, parseNum };
+  global.DataLayer = { fetchAll, fetchSheet, parseCSV, cleanCell, toNumber, toISODate, detectDateOrder, detectNumFormat, classifyNum, checkNum, parseNum };
 })(window);

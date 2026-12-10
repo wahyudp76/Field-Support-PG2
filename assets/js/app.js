@@ -58,7 +58,7 @@
   const isTrue = (v, re) => re.test(String(v || ''));
   const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 
-  function toast(msg, err) { const t = $('toast'); t.textContent = msg; t.className = 'toast show' + (err ? ' err' : ''); clearTimeout(t._t); t._t = setTimeout(() => t.className = 'toast', 3500); }
+  function toast(msg, err) { const t = $('toast'); t.textContent = msg; t.className = 'toast show' + (err === 'warn' ? ' warn' : err ? ' err' : ''); clearTimeout(t._t); t._t = setTimeout(() => t.className = 'toast', 3500); }
 
   /* ---------- konfigurasi per tab ---------- */
   const CONFIG = {
@@ -131,8 +131,10 @@
       kpis: [
         { label: 'Pompa Aktif', icon: '🛢️', c: '#38bdf8', fn: r => r.filter(x => x['Status Catatan'] === 'Aktif').length, sub: r => { const h = r.filter(x => x['Status Catatan'] === 'Pompa sudah dipindah').length, u = r.filter(x => x['Status Catatan'] === 'Lokasi tak dikenal').length; return fmt(r.length) + ' catatan' + (h ? ' · ' + h + ' riwayat (pompa dipindah)' : '') + (u ? ' · ' + u + ' lokasi tak dikenal' : ''); } },
         { label: 'Rata-rata Pipa Kolom', icon: '🧱', c: '#22c55e', fn: r => { const a = avgStr(r, 'Jumlah Pipa Kolom (Batang)'); return a === '–' ? a : a + ' btg'; }, sub: r => { const a = avgStr(r, 'Kedalaman pompa (m)'), b = avgStr(r, 'Kedalaman Sumur (m)'); return a !== '–' ? 'kedalaman pompa ' + a + ' m · sumur ' + b + ' m' : 'belum ada data'; } },
-        { label: 'Komponen Bekas / Repair', icon: '🟠', c: '#f59e0b', fn: r => { const v = r.map(x => Number(x['Komponen Bekas/Repair'])).filter(n => isFinite(n)); return v.length ? fmt(Math.round(v.reduce((a, b) => a + b, 0) / v.length * 10) / 10, 1) + ' / pompa' : '–'; }, sub: r => { const n = r.filter(x => Number(x['Komponen Bekas/Repair']) > 0).length; return n ? n + ' dari ' + r.length + ' pompa memakai komponen bekas/repair' : 'semua komponen baru'; } },
-        { label: 'Maintenance > 180 hari', icon: '⏰', c: '#ef4444', fn: r => r.filter(x => Number(x['Hari Sejak Maintenance']) > 180).length, sub: r => { const t = r.filter(x => x['Hari Sejak Maintenance'] !== '').map(x => Number(x['Hari Sejak Maintenance'])); const n = r.length - t.length; return (t.length ? 'rata-rata ' + Math.round(t.reduce((a, b) => a + b, 0) / t.length) + ' hari sejak maintenance' : '') + (n ? (t.length ? ' · ' : '') + n + ' tanpa tanggal' : ''); } },
+        // Catatan: sheet Pompa Sumur menyimpan riwayat pompa yang sudah dipindah. KPI kondisi hanya
+        // dihitung untuk pompa AKTIF agar angkanya tidak melebihi jumlah pompa aktif (56).
+        { label: 'Komponen Bekas / Repair', icon: '🟠', c: '#f59e0b', fn: r => { const a = r.filter(x => x['Status Catatan'] === 'Aktif'); const v = a.map(x => Number(x['Komponen Bekas/Repair'])).filter(n => isFinite(n)); return v.length ? fmt(Math.round(v.reduce((x, y) => x + y, 0) / v.length * 10) / 10, 1) + ' / pompa' : '–'; }, sub: r => { const a = r.filter(x => x['Status Catatan'] === 'Aktif'); const n = a.filter(x => Number(x['Komponen Bekas/Repair']) > 0).length; return n ? n + ' dari ' + a.length + ' pompa aktif memakai komponen bekas/repair' : 'semua komponen baru'; } },
+        { label: 'Maintenance > 180 hari', icon: '⏰', c: '#ef4444', fn: r => r.filter(x => x['Status Catatan'] === 'Aktif' && Number(x['Hari Sejak Maintenance']) > 180).length, sub: r => { const a = r.filter(x => x['Status Catatan'] === 'Aktif'); const t = a.filter(x => x['Hari Sejak Maintenance'] !== '').map(x => Number(x['Hari Sejak Maintenance'])); const n = a.length - t.length; return 'dari ' + a.length + ' pompa aktif' + (t.length ? ' · rata-rata ' + Math.round(t.reduce((x, y) => x + y, 0) / t.length) + ' hari' : '') + (n ? ' · ' + n + ' tanpa tanggal' : ''); } },
       ],
       charts: [],
       chips: {
@@ -208,17 +210,23 @@
   };
 
   /* ---------- state ---------- */
-  const RAW = {}, state = {}, charts = {}, dirty = {};
+  const RAW = {}, state = {}, charts = {}, dirty = {}, built = {};
   let currentTab = 'overview', timer = null, loading = false;
   const newState = (k) => {
     const st = { filters: {}, search: '', sort: null, dir: 1, page: 1, size: Number(localStorage.getItem('fs_pagesize')) || 25 };
     const df = k && CONFIG[k] && CONFIG[k].defaultFilters;
-    if (df && RAW[k] && !RAW[k].error) Object.entries(df).forEach(([f, vals]) => { if (!RAW[k].headers.includes(f)) return; const have = new Set(RAW[k].rows.map(r => r[f])); const set = new Set(vals.filter(v => have.has(v))); if (set.size) st.filters[f] = set; });
+    if (df && RAW[k] && !RAW[k].error) Object.entries(df).forEach(([f, vals]) => {
+      if (!RAW[k].headers.includes(f)) return;
+      const have = new Set(RAW[k].rows.map(r => r[f])); const set = new Set(vals.filter(v => have.has(v)));
+      if (set.size) st.filters[f] = set;
+      // tidak ada satu pun nilai bawaan di data → jangan diam-diam menampilkan semua baris
+      else (st.skipped || (st.skipped = [])).push(f + ' = ' + (vals.length > 3 ? vals[0] + '–' + vals[vals.length - 1] : vals.join('/')));
+    });
     return st;
   };
 
   /* ---------- theme ---------- */
-  function applyTheme(t) { document.body.setAttribute('data-theme', t); $('themeBtn').innerHTML = (t === 'light' ? '☀️' : '🌙') + ' <span class="t">Tema</span>'; localStorage.setItem('fs_theme', t); }
+  function applyTheme(t) { document.body.setAttribute('data-theme', t); const b = $('themeBtn'); if (b) b.innerHTML = (t === 'light' ? '☀️' : '🌙') + ' <span class="t">Tema</span>'; localStorage.setItem('fs_theme', t); }
   window.toggleTheme = () => { applyTheme(document.body.getAttribute('data-theme') === 'light' ? 'dark' : 'light'); rerenderAll(); };
   applyTheme('light'); // tema monokrom tunggal (tanpa mode gelap)
 
@@ -257,7 +265,7 @@
     if (loading) return; loading = true;
     const btn = $('refreshBtn'); btn.disabled = true; $('syncInfo').textContent = window.__fromCache ? $('syncInfo').textContent : 'Sinkron…'; $('syncDot').className = 'dot'; window.__fromCache = false;
     try {
-      const snap = snapshotTrend();
+      const snap = snapshotTrend(!!manual);
       const d = await DataLayer.fetchAll();
       onData(d);
       snap.then(j => { if (j && j.ok && (j.changed || !(RAW.trend && RAW.trend.rows.length))) return DataLayer.fetchSheet('trend').then(t => { if (t && !t.error) { t.stale = false; RAW.trend = t; renderTrendAll(); } }); }).catch(() => {});
@@ -298,14 +306,14 @@
       if (!state[k]) state[k] = newState(k);
       $('badge-' + k).textContent = fmt(k === 'sumur' ? s.rows.filter(r => r['Status Catatan'] === 'Aktif').length : s.rows.length);
       if (k === 'sumur') $('badge-' + k).title = fmt(s.rows.length) + ' catatan di sheet Pompa Sumur · angka = pompa aktif (Ada Pompa di Sumber Air)';
-      buildView(k);
+      built[k] = false; // dibangun ulang saat tab dibuka (lazy)
       dirty[k] = true;
     });
     relationalChecks();
     updateIssues();
     try { if ($('badge-riwayat')) $('badge-riwayat').textContent = fmt(histModel(true).ev.length); if ($('badge-peta')) $('badge-peta').textContent = fmt(mapModel(true).pts.length); } catch (e) { console.warn(e); }
     renderOverview();
-    if (currentTab !== 'overview') renderView(currentTab);
+    if (currentTab !== 'overview') ensureView(currentTab);
     const t = d.generatedAt, allKept = kept.length === Object.keys(CONFIG).length;
     if (!allKept) { $('syncInfo').textContent = 'Update ' + t.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }); $('ftime').textContent = 'Terakhir sinkron: ' + t.toLocaleString('id-ID'); }
     if (kept.length || errs.length) {
@@ -326,8 +334,16 @@
     document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x.dataset.tab === t));
     document.querySelectorAll('.view').forEach(x => x.classList.toggle('active', x.id === 'view-' + t));
     closeAllDropdowns();
-    if (t !== 'overview' && RAW[t] && dirty[t]) renderView(t);
+    if (t !== 'overview') ensureView(t);
+    // peta butuh ukuran container final (tab tersembunyi = lebar 0) → hitung ulang setelah tampil
+    if (t === 'peta') setTimeout(() => { try { if (typeof MAP !== 'undefined' && MAP.map) MAP.map.invalidateSize(); } catch (e) {} }, 160);
   };
+  /* View dibangun saat tab pertama kali dibuka (bukan semuanya saat sinkron) → muat awal jauh lebih ringan */
+  function ensureView(k) {
+    if (!CONFIG[k] || !RAW[k] || RAW[k].error) return;
+    if (!built[k]) { buildView(k); built[k] = true; dirty[k] = true; }
+    if (dirty[k]) renderView(k);
+  }
   function rerenderAll() { renderOverview(); Object.keys(CONFIG).forEach(k => { dirty[k] = true; }); if (currentTab !== 'overview') renderView(currentTab); }
 
   /* ---------- build view ---------- */
@@ -482,6 +498,7 @@
       ? [...set].forEach(v => af.push(`<span class="chip chip-blue" data-f="${esc(f)}" data-v="${esc(v)}" title="Hapus">${esc(f)}: <b>${esc(v)}</b> ✕</span>`))
       : af.push(`<span class="chip chip-blue" data-f="${esc(f)}" title="Hapus semua">${esc(f)}: <b>${set.size} nilai</b> ✕</span>`)));
     if (s.search) af.push(`<span class="chip chip-purple">🔍 "${esc(s.search)}"</span>`);
+    if (s.skipped && s.skipped.length) af.push(`<span class="chip chip-amber" title="Filter bawaan tab ini tidak diterapkan karena tidak ada baris yang cocok — semua baris ditampilkan">ⓘ bawaan tidak ditemukan: ${esc(s.skipped.join(' · '))}</span>`);
     if (CONFIG[k].defaultFilters && af.length) af.push(`<span class="chip chip-gray" title="Filter bawaan tab ini: ${esc(Object.entries(CONFIG[k].defaultFilters).map(([f, v]) => f + ' = ' + v.join('/')).join(' · '))}. Klik ✕ pada chip untuk melihat semua PG; tombol Reset mengembalikan ke bawaan">ⓘ bawaan: ${esc(Object.entries(CONFIG[k].defaultFilters).map(([f, v]) => v.length > 3 ? f + ' ' + v[0] + '–' + v[v.length - 1] : v.join('/')).join(' · '))}</span>`);
     $(k + '-af').innerHTML = af.join('');
 
@@ -688,7 +705,7 @@
   }
 
   /* ---------- trend jumlah unit terpasang (sheet "Trend Terpasang" / tb_trend; 1 baris per tanggal) ---------- */
-  const TR = { group: 'day', scope: 'AW08-AW15' }; // dibagi Overview & Detail agar pilihan konsisten
+  const TR = { group: 'day', scope: (APP_CONFIG.trendDefaultScope || 'Total') }; // cakupan bawaan: Total (semua unit); 'AW08-AW15' dulu membuat kartu menampilkan 0
   function trendCardHTML(pfx) {
     return `<div class="card ov-timeline trend-card" id="${pfx}-tr-card">
         <h3>Trend Jumlah Unit Terpasang <span class="blank-note">sheet Trend Terpasang · tb_trend</span>
@@ -702,10 +719,19 @@
   }
   function trendSnapshotUrl() { const u = ((localStorage.getItem('fs_write_url') || (APP_CONFIG.writeApi && APP_CONFIG.writeApi.url) || '')).trim(); return u ? u + (u.includes('?') ? '&' : '?') + 'action=snapshot&src=' + encodeURIComponent(window.__fromCache ? 'buka' : 'sync') : ''; }
   // catat jumlah unit terpasang hari ini ke sheet Trend Terpasang (Apps Script; tanpa PIN, 1 baris per tanggal). Gagal → diabaikan (data lain tetap tampil)
-  async function snapshotTrend() {
+  async function snapshotTrend(force) {
     const u = trendSnapshotUrl(); if (!u || !navigator.onLine) return null;
-    try { const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 12000); const r = await fetch(u, { redirect: 'follow', signal: ctrl.signal, cache: 'no-store' }); clearTimeout(t); return await r.json(); }
-    catch (e) { console.warn('[trend] snapshot gagal:', e.message); return null; }
+    // Setiap pemuatan halaman dulu menulis ke spreadsheet (kuota Apps Script & baris trend terus ter-update).
+    // Sekarang: maksimal sekali per jam per perangkat, atau saat pengguna menekan ⟳ Sync.
+    const KEY = 'fs_trend_snap_at', last = Number(localStorage.getItem(KEY) || 0);
+    if (!force && Date.now() - last < 3600000) return null;
+    try {
+      const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 12000);
+      const r = await fetch(u, { redirect: 'follow', signal: ctrl.signal, cache: 'no-store' }); clearTimeout(t);
+      const j = await r.json().catch(() => null);
+      if (j && j.ok) { try { localStorage.setItem(KEY, String(Date.now())); } catch (e) {} }
+      return j;
+    } catch (e) { console.warn('[trend] snapshot gagal:', e.message); return null; }
   }
   function trendSeries() {
     const T = RAW.trend; if (!T || T.error || !T.rows.length) return { pts: [], scopes: [] };
@@ -905,7 +931,7 @@
       { l: 'Unit Terpasang', v: fmt(d.length), i: '🚜', c: '#b8893a', t: 'detail', note: 'Detail Terpasang', st: [[fmt(nAW), 'di AW08–AW15'], [fmt(nWil), 'wilayah aktif'], [fmt(recent), 'dipasang 30 hari terakhir', recent ? '' : 'muted'], [fmt(d.length - nAW), 'BANANA / GUAVA / lainnya', 'muted']] },
       { l: 'Sumber Air', v: fmt(s.length), i: '🌊', c: '#6b94c2', t: 'sumber', note: pg2 ? 'PG2 ' + fmt(pg2) + ' titik' : 'semua PG', st: [[fmt(lebung), 'lebung / reservoir'], [fmt(deep), 'deep well'], [fmt(adaPompa), 'sumur ada pompa'], [fmt(vol) + ' m³', 'volume real ukur']] },
       { l: 'Sumur Bor', v: fmt(suAkt), i: '🛢️', c: '#5b9aa0', t: 'sumur', note: fmt(su.length) + ' catatan · ' + fmt(su.length - suAkt) + ' riwayat', st: [[suPipa === '–' ? '–' : suPipa + ' btg', 'rata-rata pipa kolom'], [fmt(suBekas), 'pakai komponen bekas', suBekas ? 'warn' : ''], [fmt(suOver), 'maintenance > 180 hari', suOver ? 'warn' : ''], [fmt(adaPompa - suAkt > 0 ? adaPompa - suAkt : 0), 'ber-pompa tanpa catatan', adaPompa - suAkt > 0 ? 'warn' : 'muted']] },
-      { l: 'Pipa', v: fmt(PM.grand), i: '🔩', c: '#7a6a99', t: 'pipa', note: 'batang · ' + PM.places.length + ' penempatan', st: [[fmt(PM.cond.Good || 0), 'baik'], [fmt(PM.cond.Average || 0), 'cukup'], [fmt(poor), 'buruk / afkir', poor ? 'warn' : ''], [PM.grand ? Math.round(poor / PM.grand * 100) + '%' : '–', 'porsi buruk/afkir', 'muted']] },
+      { l: 'Pipa', v: fmt(PM.grand), i: '🔩', c: '#7a6a99', t: 'pipa', note: 'batang · ' + PM.places.length + ' penempatan', st: [[fmt(PM.cond.Good || 0), 'baik'], [fmt(PM.cond.Average || 0), 'cukup'], [fmt(poor), 'buruk / afkir', poor ? 'warn' : ''], [PM.graded ? Math.round(poor / PM.graded * 100) + '%' : '–', 'buruk/afkir dari yang dinilai', 'muted']] },
     ];
     const K2 = [
       { l: 'Mesin', v: fmt(m.length), i: '⚙️', c: '#b25454', t: 'mesin', note: fmt(uniq(m, 'Asal Mesin').length) + ' asal mesin', st: [[fmt(mPas), 'terpasang'], [fmt(mSby), 'standby'], [fmt(mK.A), 'kondisi A (baik)'], [fmt(mK.B + mK.C), 'kondisi B / C', (mK.B + mK.C) ? 'warn' : '']] },
@@ -1564,7 +1590,7 @@
     if (important.length && sig !== lastIssueSig) {
       const nErr = important.filter(x => x.level === 'error').length;
       const nRel = important.filter(x => x._rel).length;
-      setTimeout(() => toast(`⚠️ ${important.length} temuan data${nErr ? ` (${nErr} error)` : ''}${nRel ? ` · ${nRel} relasi titik irigasi/engine/irrigator/sumber air` : ''} — klik tombol "peringatan data" untuk detail`, true), 1200);
+      setTimeout(() => toast(`⚠️ ${important.length} temuan data${nErr ? ` (${nErr} error)` : ''}${nRel ? ` · ${nRel} relasi titik irigasi/engine/irrigator/sumber air` : ''} — klik tombol "peringatan data" untuk detail`, 'warn'), 1200);
     }
     lastIssueSig = sig;
     if ($('issuesModal').classList.contains('show')) renderIssues();
@@ -1629,7 +1655,11 @@
   };
 
   /* ---------- init ---------- */
-  document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => switchTab(t.dataset.tab)));
+  document.querySelectorAll('.tab').forEach(t => {
+    t.setAttribute('role', 'tab'); t.tabIndex = 0;
+    t.addEventListener('click', () => switchTab(t.dataset.tab));
+    t.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); switchTab(t.dataset.tab); } });
+  });
   $('modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
   $('sheetLink').href = 'https://docs.google.com/spreadsheets/d/' + APP_CONFIG.spreadsheetId;
   window.addEventListener('hashchange', () => switchTab(location.hash.replace('#', '')));
