@@ -2,7 +2,7 @@
  * - File aplikasi (HTML/CSS/JS): network-first → selalu versi terbaru, fallback cache saat offline
  * - Ikon & library CDN: cache-first (jarang berubah)
  * - Data Google Sheets: network-first, simpan salinan terakhir untuk mode offline */
-const VERSION = 'fs-pg2-v75';
+const VERSION = 'fs-pg2-v81';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './assets/css/style.css', './assets/js/config.js', './assets/js/data.js', './assets/js/app.js', './assets/js/edit.js',
   './assets/icons/icon-192.png', './assets/icons/logo-white-192.png', './assets/icons/favicon.svg', './assets/icons/icon-512.png', 'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js', 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js', 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css'];
 
@@ -23,7 +23,8 @@ self.addEventListener('fetch', e => {
   // 2) Ikon & CDN → cache-first
   const isStatic = url.pathname.includes('/assets/icons/') || url.hostname === 'cdn.jsdelivr.net' || url.hostname.includes('fonts.g');
   if (isStatic) {
-    e.respondWith(caches.match(e.request).then(c => c || fetch(e.request).then(r => { if (r.ok) caches.open(VERSION).then(x => x.put(e.request, r.clone())); return r; })));
+    // ignoreSearch: aset di-cache tanpa membedakan ?v=81 → update versi tidak menggandakan entri cache
+    e.respondWith(caches.match(e.request, { ignoreSearch: true }).then(c => c || fetch(e.request).then(r => { if (r.ok) caches.open(VERSION).then(x => x.put(e.request, r.clone())); return r; })));
     return;
   }
   // 3) Aplikasi (same-origin) → network-first, fallback cache (abaikan ?v= saat offline)

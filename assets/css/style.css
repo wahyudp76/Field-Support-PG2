@@ -134,6 +134,7 @@ tbody tr.clickable{cursor:pointer}
 .toast{position:fixed;bottom:22px;right:22px;background:var(--panel);border:1px solid var(--border);border-left:4px solid var(--primary);padding:12px 16px;border-radius:10px;box-shadow:var(--shadow);font-size:13px;z-index:99;opacity:0;transform:translateY(10px);transition:.3s;max-width:360px}
 .toast.show{opacity:1;transform:none}
 .toast.err{border-left-color:var(--danger)}
+.toast.warn{border-left-color:var(--warn)}
 .empty{text-align:center;padding:40px;color:var(--muted)}
 .alert{background:#f6e3e3;border:1px solid #e3bcbc;color:#9b3b3b;padding:12px 14px;border-radius:10px;font-size:13px;margin-bottom:14px}
 footer{text-align:center;font-size:12px;color:var(--muted);padding:12px 0 24px}
@@ -377,6 +378,12 @@ button,.btn,.tab,.ms-btn,.chip[data-f],.pager button{touch-action:manipulation;-
   .kpi .val{font-size:22px}.kpi .val.small{font-size:14px}
   .kpi .lbl{font-size:10.5px;letter-spacing:.3px;margin-top:4px}
   .kpi .sub{font-size:10.5px}
+  /* jangan potong angka/teks penting: biarkan membungkus 2 baris */
+  .kpi .lbl,.kpi .val,.kpi .sub{overflow:visible;white-space:normal;word-break:break-word}
+  .fgroup label{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.25}
+  .pend-card .pc-stats b,.pend-card .pc-stats span,.sb-kv b,.ov-card .pc-note{white-space:normal;overflow:visible;text-overflow:clip}
+  .pend-card .pc-val{font-size:24px}
+  #map-hero,.ov-hero,#ov-pend{grid-template-columns:1fr!important}
   /* grafik satu kolom, lebih pendek */
   .charts{grid-template-columns:1fr;gap:10px;margin-bottom:14px}
   .chart-box{height:230px!important}
@@ -433,7 +440,11 @@ button,.btn,.tab,.ms-btn,.chip[data-f],.pager button{touch-action:manipulation;-
 
 /* Notifikasi (toast) tidak boleh menghalangi tombol: tembus klik; di mobile tampil di atas (bukan di area tombol form) */
 .toast{pointer-events:none}
-@media(max-width:720px){.toast{top:calc(8px + env(safe-area-inset-top));bottom:auto;left:12px;right:12px;transform:translateY(-8px)}.toast.show{transform:none}}
+/* mobile: notifikasi di BAWAH layar (di atas tombol ke-atas) agar tidak menutupi header & tombol aksi */
+@media(max-width:720px){
+  .toast{top:auto;bottom:calc(72px + env(safe-area-inset-bottom));left:12px;right:12px;transform:translateY(10px)}
+  .toast.show{transform:none}
+}
 
 /* ===== Overview: grafik pemasangan per tanggal ===== */
 .ov-timeline{margin-bottom:20px}

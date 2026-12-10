@@ -15,24 +15,39 @@ window.APP_CONFIG = {
   autoRefreshMs: 0, // 0 = TANPA sinkron otomatis: data hanya dimuat saat halaman dibuka/reload dan saat tombol Sync ditekan
   pageSize: 25,
 
+  // Cakupan bawaan grafik "Trend Jumlah Unit Terpasang" (kolom pada sheet Trend Terpasang).
+  // 'Total' = seluruh unit terpasang (BANANA/GUAVA ikut). Sebelumnya 'AW08-AW15' membuat kartu
+  // menampilkan 0 saat semua unit berada di BANANA/GUAVA.
+  trendDefaultScope: 'Total',
+
+  // Validasi identitas sheet: gviz mengembalikan sheet PERTAMA bila nama sheet tidak ditemukan.
+  // Kolom-kolom ini wajib ada agar dashboard tidak menampilkan data sheet lain secara diam-diam.
+  // (dipakai juga oleh mustCols pada setiap entri `sheets` di bawah)
+
   // Kolom terakhir tiap sheet → tabel pivot / catatan di kanan diabaikan.
   // Pembacaan juga berhenti otomatis di header kosong pertama.
   sheets: {
-    detail:    { name: 'Detail Terpasang', endHeader: 'Kode Air' },
-    sumber:    { name: 'Sumber Air',       endHeader: 'Keterangan' }, // kolom Keterangan menyimpan riwayat pindah pompa
-    sumur:     { name: 'Pompa Sumur',      endHeader: 'Grease (kg)', keyHeader: 'LOKASI' }, // catatan pompa sumur bor (maintenance & komponen) per lokasi
-    mesin:     { name: 'Mesin',            endHeader: null, keyHeader: 'Kode Unit' }, // berhenti di header kosong pertama
-    irrigator: { name: 'Irrigator',        endHeader: null, keyHeader: 'KODE UNIT' }, // berhenti di header kosong pertama (kolom inspeksi SKOR/KONDISI ikut terbaca)
-    pipa:      { name: 'Pipa',             endHeader: 'Grand Total' }, // matriks ringkasan: Placement × jenis × kondisi (satuan: batang)
+    detail:    { name: 'Detail Terpasang', endHeader: 'Kode Air', mustCols: ['Tanggal', 'Lokasi', 'Kode Engine', 'Kode Air'] },
+    sumber:    { name: 'Sumber Air',       endHeader: 'Keterangan', mustCols: ['Kode Baru', 'Wilayah', 'Jenis Sumber Air', 'Pompa'] }, // kolom Keterangan menyimpan riwayat pindah pompa
+    sumur:     { name: 'Pompa Sumur',      endHeader: 'Grease (kg)', keyHeader: 'LOKASI', mustCols: ['LOKASI', 'Jenis/Merk Pompa'] }, // catatan pompa sumur bor (maintenance & komponen) per lokasi
+    mesin:     { name: 'Mesin',            endHeader: null, keyHeader: 'Kode Unit', mustCols: ['Kode Unit', 'Spec', 'KONDISI'] }, // berhenti di header kosong pertama
+    irrigator: { name: 'Irrigator',        endHeader: null, keyHeader: 'KODE UNIT', mustCols: ['KODE UNIT', 'WILAYAH', 'Status'] }, // berhenti di header kosong pertama (kolom inspeksi SKOR/KONDISI ikut terbaca)
+    pipa:      { name: 'Pipa',             endHeader: 'Grand Total', mustCols: ['Placement', 'Grand Total'] }, // matriks ringkasan: Placement × jenis × kondisi (satuan: batang)
     // Sheet "Unit Pendukung" berisi 2 tabel berdampingan → dibaca sebagai 2 key (block = regex header penanda blok)
-    pendukung: { name: 'Unit Pendukung',   endHeader: null, block: '^kode\\s*unit$' },  // tb_pendukung: Wilayah, Aktivitas(jenis unit), Kode Unit
-    aktwil:    { name: 'Unit Pendukung',   endHeader: null, block: '^volume' },          // tb_aktwilayah: No, Wilayah, Aktivitas, Kode, Volume
-    bergerak:  { name: 'Unit Pendukung',   endHeader: null, block: '^nopol$' },          // tb_unitbergerak: NO, Divisi, Jenis Unit, Kode Unit, Nopol (unit bergerak/kendaraan per divisi)
+    pendukung: { name: 'Unit Pendukung',   endHeader: null, block: '^kode\\s*unit$', mustCols: ['Wilayah', 'Aktivitas', 'Kode Unit'] },  // tb_pendukung: Wilayah, Aktivitas(jenis unit), Kode Unit
+    aktwil:    { name: 'Unit Pendukung',   endHeader: null, block: '^volume', mustCols: ['Wilayah', 'Aktivitas', 'Kode', 'Volume'] },          // tb_aktwilayah: No, Wilayah, Aktivitas, Kode, Volume
+    bergerak:  { name: 'Unit Pendukung',   endHeader: null, block: '^nopol$', mustCols: ['Divisi', 'Jenis Unit', 'Kode Unit', 'Nopol'] },          // tb_unitbergerak: NO, Divisi, Jenis Unit, Kode Unit, Nopol (unit bergerak/kendaraan per divisi)
     // tb_trend: riwayat jumlah unit terpasang per tanggal (diisi otomatis Apps Script: trigger harian + saat Sync/Pasang/Tarik) → grafik trend Overview & Detail
-    trend:     { name: 'Trend Terpasang',  endHeader: 'Waktu Catat', keyHeader: 'Tanggal' },
+    trend:     { name: 'Trend Terpasang',  endHeader: 'Waktu Catat', keyHeader: 'Tanggal', mustCols: ['Tanggal', 'Total'] },
     // Riwayat unit (timeline): log otomatis Apps Script setiap Pasang/Pindah/Tarik/Tukar (sheet dibuat otomatis) + log pindah pompa sumur
-    log:       { name: 'Log Perpindahan',  endHeader: 'Keterangan', keyHeader: 'Kode Engine', optional: true },
-    logpompa:  { name: 'Log Pompa Sumur',  endHeader: 'Keterangan', keyHeader: 'Kode Sumur', optional: true }
+    log:       { name: 'Log Perpindahan',  endHeader: 'Keterangan', keyHeader: 'Kode Engine', mustCols: ['Waktu', 'Kode Engine', 'Lokasi Lama'], optional: true },
+    logpompa:  { name: 'Log Pompa Sumur',  endHeader: 'Keterangan', keyHeader: 'Kode Sumur', mustCols: ['Kode Sumur'], optional: true }
+  },
+
+  // Domain nilai yang sah per kolom (sheet → kolom → daftar nilai). Nilai di luar daftar
+  // dianggap salah isi: dikosongkan dari tampilan/agregasi dan dilaporkan di Peringatan Data.
+  domains: {
+    sumber: { 'Pompa': ['Ada Pompa', 'Kosong', 'Rusak', 'Lebung'] }
   },
 
   // Tulis-balik ke spreadsheet (tombol "Pindah Unit"): URL Web App Apps Script dari apps-script/Code.gs.
