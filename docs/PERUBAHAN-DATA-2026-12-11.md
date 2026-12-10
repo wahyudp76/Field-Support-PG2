@@ -24,7 +24,7 @@ Yang **belum** diisi (perlu data lapangan, tidak boleh dikarang): `Spec`, `Power
 
 ## Yang sengaja TIDAK diubah
 
-- **Kolom `Pompa` sheet `Sumber Air`** yang berisi `nanas` (119 baris) dan `pisang` (5 baris): maknanya ambigu (nama komoditi di kolom status pompa). Dashboard sudah mengabaikannya dari KPI dan menampilkannya sebagai 1 temuan info per nilai. Menunggu konfirmasi pemilik data.
+- **Kolom `Pompa` sheet `Sumber Air`** yang berisi `nanas` (119 baris) dan `pisang` (5 baris): maknanya ambigu (nama komoditi di kolom status pompa). Dashboard sudah mengabaikannya dari KPI dan menampilkannya sebagai 1 temuan info per nilai. **Keputusan pemilik data (11-12-2026): dibiarkan apa adanya** — sengaja tidak diubah.
 - 132 baris `Mesin` tanpa `Komoditi`, 4 sumber air tanpa koordinat (`LW13018`, `LW13019`, `LW14024`, `LW14025`): butuh data lapangan.
 - Format tanggal campuran di `Trend Terpasang`: parser dashboard sudah menangani; menulis ulang berisiko mengubah tipe kolom DATE.
 - Kolom `No` di `Detail Terpasang`: penomoran per bengkel, bukan duplikat.
