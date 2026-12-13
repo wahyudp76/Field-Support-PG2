@@ -23,7 +23,7 @@ Tujuan: menjalankan improvement **satu per satu**, tiap tahap diverifikasi sebel
 | **3a** | Prioritas unduh sheet terbesar: `Sumber Air` dimulai lebih dulu & `fetch priority:high` (hint saja) | Rendah — hanya urutan inisiasi + opsi fetch | Tes fungsi `fetchAll()` dengan `fetch` tiruan + `node tests/run-all.js` | ✅ **Selesai 12-12-2026** |
 | **3b** | Auto-sync ringan **ops-in**: hanya aktif dengan `?auto=<menit>` (5–60), jeda saat tab tersembunyi/form terbuka, lanjut sisa jeda saat tab aktif lagi | Sedang — menyentuh `config.js` + `app.js`, tapi **bawaan tidak berubah** | Tes fungsi murni + ekstraksi `scheduleAuto()` di vm + `node tests/run-all.js` | ✅ **Selesai 12-12-2026** |
 | **3c** | Evaluasi kanal JSON ringkas & penguatan akses baca publik | Tinggi — mengubah cara baca & izin spreadsheet | Perlu keputusan pemilik + uji pada salinan | ⏳ **Ditunda, tanpa kode diubah** |
-| **4** | Kualitas isian spreadsheet & uji tombol tulis-balik | **Tinggi** — menyentuh data | Hanya pada **salinan** spreadsheet + deployment Apps Script terpisah + PIN uji | 🔄 **Sebagian 13-12-2026**: audit read-only + protokol + tes dry-run selesai; **eksekusi tulis tetap menunggu salinan & keputusan pemilik** |
+| **4** | Kualitas isian spreadsheet & uji tombol tulis-balik | **Tinggi** — menyentuh data | Hanya pada **salinan** spreadsheet + deployment Apps Script terpisah + PIN uji | 🔄 **Sebagian 13-12-2026**: audit read-only + audit ulang, protokol, tes dry-run, dan `ping` deployment produksi v17/PIN ✅; **eksekusi tulis tetap menunggu salinan & keputusan pemilik** |
 
 ## Yang sudah disiapkan pada Tahap 1
 
@@ -119,6 +119,12 @@ Sesuai arahan pemilik: **"yang berkaitan dengan appscript share saja kode nya sa
 - Karena `app.js` berubah, versi dinaikkan berbarengan: `?v=85` ↔ `fs-pg2-v85`.
 
 **Tetap tidak berubah:** data spreadsheet produksi, `Code.gs`, `edit.js`, `config.js`, `data.js`, CSS, `writeApi.url`, PIN, dan kebijakan `autoRefreshMs = 0`.
+
+## Verifikasi deployment produksi (13-12-2026, lanjutan Tahap 4)
+
+Pemilik membagikan URL Web App yang **sudah ada** di `writeApi.url`. Pemeriksaan **read-only** (`GET ?action=ping` + konektor Google Sheets) mencatat: `version:17`, `pinSet:true`, `sheetDetail:true`, terikat ke `Draft Dashboard` (**produksi**), dan data produksi masih sama seperti audit awal (`A2` Trend `11/28/2026`, `" Ukur "` 206 / `" Belum Ukur "` 9, 22 Detail, 188 log). Rincian: **`docs/VERIFIKASI-DEPLOY-2026-12-13.md`**.
+
+Tidak ada POST, `snapshot`, penulisan sheet, perubahan `Script Properties`, eksekusi `.gs`, maupun perubahan aset runtime — karena itu versi `?v=85` / `fs-pg2-v85` **tidak dinaikkan**. Tahap 4 tetap 🔄 sebagian: uji tulis nyata masih menunggu salinan + deployment terpisah + PIN uji.
 
 ## Cara verifikasi tiap tahap
 

@@ -6,6 +6,8 @@ Bagian dari Tahap 4 `docs/RENCANA-IMPROVEMENT-2026-12-12.md`. Protokol uji tombo
 
 Untuk temuan yang ingin dijalankan lewat Apps Script, pemilik dapat menempel **`apps-script/PEMELIHARAAN-DATA-2026-12-13.gs`** mengikuti **`docs/PANDUAN-APPS-SCRIPT-2026-12-13.md`**. Skrip tersebut tidak dijalankan dari sesi ini.
 
+> **Audit ulang read-only 13-12-2026 03:57 UTC:** seluruh angka di bawah masih sama (`Trend Terpasang` 16 baris dengan `A2 = 11/28/2026`; PG2 `" Ukur "` 206 / `" Belum Ukur "` 9; 22 Detail; 188 `Log Perpindahan`; `Log Pompa Sumur` hanya header). Fungsi pemeliharaan belum tampak dijalankan. Rincian: `docs/VERIFIKASI-DEPLOY-2026-12-13.md`.
+
 ---
 
 ## 1. Ringkasan temuan (diurutkan prioritas)
@@ -18,7 +20,7 @@ Untuk temuan yang ingin dijalankan lewat Apps Script, pemilik dapat menempel **`
 | 4 | **Rendah / perlu keputusan** | `Mesin.Komoditi` kosong | 132 dari 154 | Tidak memengaruhi KPI; 130 di antaranya `Standby`, 2 `Rusak` | **Jangan diisi massal** sebelum pemilik memutuskan apakah komoditi berlaku untuk unit standby |
 | 5 | Info | `Pompa` di luar domain (`nanas` / `pisang`) | 119 + 5 = 124 | Dikeluarkan dari KPI/agregasi, 1 temuan info per nilai | **JANGAN diubah** — keputusan pemilik 11-12-2026 (`e6ccc78`) |
 | 6 | Info | `Kode Irigator` kosong di `Detail Terpasang` | 22 dari 22 | Wajar: BANANA/GUAVA memakai irigasi tetes | **JANGAN diubah** (`dripCommodities`) |
-| 7 | Info | `Detail Terpasang` 0 unit di AW08–AW15 | 0 dari 22 | Filter bawaan tab Detail menyembunyikan semua baris | Sudah ada peringatan `filter dilewati`; pertimbangkan ubah default ke semua wilayah bila dikehendaki pemilik |
+| 7 | Info | `Detail Terpasang` 0 unit di AW08–AW15 | 0 dari 22 | Filter bawaan tab Detail menyembunyikan semua baris | ✅ **Sudah diperbaiki di PR #4** (`?v=85`): `CONFIG.detail.defaultFilters` dihapus, semua wilayah tampil sejak tab dibuka |
 | 8 | Info | `Pipa` kondisi Poor/Reject | 4.779 dari 19.820 dinilai (24,1%) | Memang kondisi lapangan, bukan bug | Tindak lanjut operasional, bukan perbaikan data |
 
 ---

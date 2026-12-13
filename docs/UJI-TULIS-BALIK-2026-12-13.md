@@ -3,14 +3,15 @@
 Dokumen ini adalah **prosedur yang harus dijalankan pemilik pada SALINAN spreadsheet**, bukan hasil eksekusi.
 Kode yang perlu ditempel ke Apps Script beserta cara deploy Web App, `PIN`, dan `?action=ping` kini ada di **`docs/PANDUAN-APPS-SCRIPT-2026-12-13.md`** + **`apps-script/PEMELIHARAAN-DATA-2026-12-13.gs`** (diserahkan ke pemilik, tidak dipasang dari sesi ini).
 
-Sampai dokumen ini ditulis:
+Status per **13-12-2026 03:57 UTC** (pembaruan: `docs/VERIFIKASI-DEPLOY-2026-12-13.md`):
 
-- ✅ Kontrak tulis-balik sudah diuji **offline** (`tests/writeback.test.js`, 53 pemeriksaan).
-- ✅ Kualitas isian sudah diaudit **read-only** (`docs/KUALITAS-DATA-2026-12-13.md`).
-- ❌ **Belum ada** salinan spreadsheet yang dibuat, deployment Apps Script uji, PIN uji, atau satu pun tombol tulis yang ditekan.
+- ✅ Kontrak tulis-balik sudah diuji **offline** (`tests/writeback.test.js`, 65 pemeriksaan).
+- ✅ Kualitas isian sudah diaudit **read-only**, lalu diaudit ulang dengan hasil yang sama (`docs/KUALITAS-DATA-2026-12-13.md`).
+- ✅ Deployment **produksi** v17 terverifikasi lewat `?action=ping`: `pinSet:true`, `info.spreadsheet: "Draft Dashboard"`, `sheetDetail:true`. **Ini bukan deployment uji.**
+- ❌ **Belum ada** salinan spreadsheet, deployment Apps Script uji, PIN uji, atau satu pun tombol tulis yang ditekan. `list_spreadsheets` + pencarian `FS PG2` pada konektor Sheets mengembalikan 0 hasil.
 - ❌ Spreadsheet produksi **tidak pernah ditulis** dari sesi ini.
 
-Alasan: sandbox ini tidak memiliki browser, tidak dapat membuat/deploy Web App Apps Script, dan tidak boleh mengubah data produksi tanpa keputusan tertulis pemilik.
+Alasan: sandbox ini tidak memiliki browser, tidak dapat membuat/deploy Web App Apps Script, dan tidak boleh mengubah data produksi tanpa keputusan tertulis pemilik. URL produksi yang sudah aktif **tidak boleh** dipakai untuk matriks uji di bawah; tetap gunakan salinan + deployment terpisah + PIN uji.
 
 ---
 
