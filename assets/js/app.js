@@ -73,8 +73,10 @@
     detail: {
       title: 'Detail Unit Terpasang', icon: '🚜',
       freezeUntil: 'Wil',
-      // filter bawaan: wilayah AW08–AW15 (BANANA & GUAVA tidak termasuk; tetap bisa dipilih di dropdown Wil / klik ✕ chip)
-      defaultFilters: { Wil: ['AW08', 'AW09', 'AW10', 'AW11', 'AW12', 'AW13', 'AW14', 'AW15'] },
+      // Tidak ada filter bawaan: seluruh unit aktif berada di BANANA/GUAVA (drip),
+      // sehingga bawaan lama AW08–AW15 selalu menghasilkan 0 kecocokan dan memunculkan
+      // chip "bawaan tidak ditemukan". Semua wilayah tampil; filter Wil tetap tersedia.
+      // (Rekomendasi audit 11-12-2026; lihat docs/RENCANA-IMPROVEMENT-2026-12-12.md)
       filters: ['Wil', 'Bengkel', 'Jenis Engine', 'Sumber Air', 'Terpasang', 'Power', 'Tanggal'],
       kpis: [
         { label: 'Total Unit', icon: '🚜', c: '#f59e0b', fn: r => r.length },

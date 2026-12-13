@@ -4,6 +4,8 @@
 
 Bagian dari Tahap 4 `docs/RENCANA-IMPROVEMENT-2026-12-12.md`. Protokol uji tombol tulis-balik ada di `docs/UJI-TULIS-BALIK-2026-12-13.md`.
 
+Untuk temuan yang ingin dijalankan lewat Apps Script, pemilik dapat menempel **`apps-script/PEMELIHARAAN-DATA-2026-12-13.gs`** mengikuti **`docs/PANDUAN-APPS-SCRIPT-2026-12-13.md`**. Skrip tersebut tidak dijalankan dari sesi ini.
+
 ---
 
 ## 1. Ringkasan temuan (diurutkan prioritas)
@@ -34,7 +36,7 @@ A3  = 2026-11-29
 A17 = 2026-12-13     ← 15 baris ISO yyyy-mm-dd
 ```
 
-`apps-script/Code.gs` sudah menulis `yyyy-mm-dd` (`setNumberFormat('yyyy-mm-dd')` di `snapshotTrend_`), jadi baris `A2` berasal dari rekonstruksi/entri manual awal. Cukup ubah **satu sel `A2`** menjadi `2026-11-28` (format tanggal yang sama dengan baris lain). Jangan mengubah `Total`, `AW08-AW15`, maupun kolom wilayah.
+`apps-script/Code.gs` sudah menulis `yyyy-mm-dd` (`setNumberFormat('yyyy-mm-dd')` di `snapshotTrend_`), jadi baris `A2` berasal dari rekonstruksi/entri manual awal. Cukup ubah **satu sel `A2`** menjadi `2026-11-28` (format tanggal yang sama dengan baris lain), atau jalankan `pem_rapikanTanggalTrend()` dari berkas pemeliharaan Apps Script — fungsi itu hanya menulis kolom A dan menetapkan format `yyyy-mm-dd`. Jangan mengubah `Total`, `AW08-AW15`, maupun kolom wilayah.
 
 ### 2.2 Koordinat kosong (prioritas sedang)
 
@@ -54,7 +56,7 @@ Cari kode tersebut di kolom `A` (`Kode Baru`), lalu isi `J` (`Koordinat X`) dan 
 
 ### 2.3 Spasi awal/akhir pada `Keterangan Ukur`
 
-Untuk PG2, nilai kolom `P` tampil sebagai `" Ukur "` (206 baris) dan `" Belum Ukur "` (9 baris), sisanya kosong. `data.js cleanCell()` sudah memangkas spasi dan NBSP sehingga KPI **"Sudah Diukur" = 206** benar. Namun di dalam spreadsheet, nilai berspasi dapat menggagalkan `COUNTIF`, filter, atau validasi data. Bila pemilik ingin merapikan, gunakan `Data → Trim whitespace` **hanya pada kolom P**, lalu jalankan `node tests/run-all.js` dan cek ulang KPI.
+Untuk PG2, nilai kolom `P` tampil sebagai `" Ukur "` (206 baris) dan `" Belum Ukur "` (9 baris), sisanya kosong. `data.js cleanCell()` sudah memangkas spasi dan NBSP sehingga KPI **"Sudah Diukur" = 206** benar. Namun di dalam spreadsheet, nilai berspasi dapat menggagalkan `COUNTIF`, filter, atau validasi data. Bila pemilik ingin merapikan, gunakan `Data → Trim whitespace` **hanya pada kolom P**, atau jalankan `pem_rapikanSpasiKeteranganUkur()`, lalu jalankan `node tests/run-all.js` dan cek ulang KPI.
 
 ### 2.4 `Mesin.Komoditi` — jangan diisi massal dulu
 

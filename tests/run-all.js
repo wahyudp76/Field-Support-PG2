@@ -13,6 +13,7 @@ const suites = [
   ['Prioritas unduh sheet (fetch tiruan)', 'fetch-priority.test.js'],
   ['Auto-sync ops-in (aturan & timer)', 'autosync.test.js'],
   ['Kontrak tulis-balik (dry-run, tanpa jaringan)', 'writeback.test.js'],
+  ['Pemeliharaan Apps Script (dry-run spreadsheet tiruan)', 'pemeliharaan.test.js'],
   ['Integritas build (versi, tab, aset, sintaks)', 'static.test.js']
 ];
 

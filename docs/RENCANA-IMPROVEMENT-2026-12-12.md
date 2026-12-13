@@ -27,7 +27,7 @@ Tujuan: menjalankan improvement **satu per satu**, tiap tahap diverifikasi sebel
 
 ## Yang sudah disiapkan pada Tahap 1
 
-- `tests/run-all.js` — satu perintah untuk seluruh suite (saat ini 6 suite / **306 pemeriksaan, 0 gagal**).
+- `tests/run-all.js` — satu perintah untuk seluruh suite (saat ini 7 suite / **345 pemeriksaan, 0 gagal**).
 - `tests/static.test.js` — sintaks JS, keselarasan versi aset/service worker, kelengkapan aset & ikon, keselarasan tab ↔ view ↔ shortcut manifest, regresi AUD-09/10/11/16.
 - `tests/contract.test.js` + `tests/fixtures/headers.json` — sidik jari header 12 sheet: `mustCols`, `keyHeader`, `endHeader`, penanda blok `Unit Pendukung`, dan kolom yang dipakai KPI/filter/grafik. Ini pencegah kelas bug AUD-01 (salah cakupan kolom) dan AUD-04 (sheet salah terbaca diam-diam).
 - Tripwire kebijakan: tes **akan gagal** bila `autoRefreshMs`, `trendDefaultScope`, `dripCommodities`, domain `Pompa`, atau versi aset berubah tanpa pembaruan tes → perubahan perilaku tidak bisa lolos diam-diam.
@@ -100,6 +100,25 @@ Keduanya dicatat di sini agar tidak hilang, tanpa mengubah perilaku aplikasi har
 - Tidak ada perubahan `config.js`, `data.js`, `app.js`, `edit.js`, `Code.gs`, `index.html`, `sw.js`, atau CSS. Karena tidak ada aset yang berubah, versi `?v=84` / `fs-pg2-v84` **tidak dinaikkan** (tidak perlu invalidate cache).
 
 **Yang masih harus diputuskan pemilik:** membuat salinan + deployment uji, lalu menjalankan matriks skenario. Sampai itu terjadi, Tahap 4 **belum selesai** dan tidak boleh ditandai demikian.
+
+## Lanjutan 13-12-2026 — handoff Apps Script & filter bawaan Detail
+
+Sesuai arahan pemilik: **"yang berkaitan dengan appscript share saja kode nya saya ubah ke appscript dan sisanya lanjutkan commit"**.
+
+**Diserahkan (pemilik yang memasang ke Apps Script)**
+- `apps-script/Code.gs` — Web App penulis v17, sudah ada di repo; tinggal ditempel/deploy ulang.
+- `apps-script/PEMELIHARAAN-DATA-2026-12-13.gs` — **baru**, berisi fungsi manual & idempoten: `pem_periksaKontrak()`, `pem_daftarKoordinatKosong()`, `pem_ringkasanPompa()` (read-only), `pem_rapikanTanggalTrend()` dan `pem_rapikanSpasiKeteranganUkur()` (menulis hanya kolom A Trend / kolom P Sumber Air), serta `pem_panduan()`.
+- `docs/PANDUAN-APPS-SCRIPT-2026-12-13.md` — cara pasang, deploy Web App, Script Properties `PIN`, `?action=ping`, urutan eksekusi, dan tabel gejala gagal.
+- Aman secara scope: semua global berawalan `pem_`, tidak ada `doGet`/`doPost`/trigger, tidak ada auto-run. Dicek `tests/writeback.test.js` §7.
+- Skrip pemeliharaan juga diuji fungsional oleh `tests/pemeliharaan.test.js` (23 pemeriksaan, spreadsheet tiruan): terbukti hanya kolom A Trend / kolom P Sumber Air yang ditulis, konversi `11/28/2026 → 2026-11-28` tidak menggeser hari, `Pompa=nanas/pisang` tidak tersentuh, fungsi read-only nol penulisan, dan semua fungsi idempoten.
+- **Tidak ada** deployment, perubahan Script Properties, atau eksekusi fungsi Apps Script dari sesi ini.
+
+**Dilanjutkan & di-commit di repo ("sisanya")**
+- Rekomendasi audit yang masih terbuka: **`CONFIG.detail.defaultFilters` AW08–AW15 dihapus**. Seluruh 22 unit aktif berada di BANANA/GUAVA, jadi bawaan lama selalu 0 kecocokan dan memunculkan chip "bawaan tidak ditemukan". Kini semua wilayah tampil sejak tab dibuka; filter `Wil` tetap bisa dipakai, `Sumber Air` tetap berbawaan `PG2`. Mudah dibatalkan dengan mengembalikan satu baris di `app.js`.
+- Tes regresi baru: `tests/static.test.js` menjaga agar filter bawaan Detail tidak kembali, dan `tests/writeback.test.js` §7 menjaga kontrak berkas pemeliharaan Apps Script.
+- Karena `app.js` berubah, versi dinaikkan berbarengan: `?v=85` ↔ `fs-pg2-v85`.
+
+**Tetap tidak berubah:** data spreadsheet produksi, `Code.gs`, `edit.js`, `config.js`, `data.js`, CSS, `writeApi.url`, PIN, dan kebijakan `autoRefreshMs = 0`.
 
 ## Cara verifikasi tiap tahap
 
