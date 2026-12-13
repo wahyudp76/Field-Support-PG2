@@ -53,6 +53,19 @@ window.APP_CONFIG = {
     return /(?:^|[?&])diag=1(?:&|$)/.test(String(search || ''));
   },
 
+  /* ---------- Audit 13-12-2026: dua helper murni untuk mencegah state/URL senyap ----------
+   * 1) src= pada snapshot Trend harus mencerminkan asal data, bukan flag yang sudah
+   *    terhapus di loadData(). 2) Ukuran halaman dari localStorage hanya boleh
+   *    memakai nilai yang benar-benar ada di dropdown; nilai rusak kembali ke 25. */
+  trendSnapshotSrc: function (fromCache) {
+    return fromCache ? 'buka' : 'sync';
+  },
+  pageSizeFromStorage: function (raw, allowed) {
+    if (String(raw) === 'Infinity') return Infinity;
+    const n = Number(raw);
+    return Array.isArray(allowed) && allowed.indexOf(n) >= 0 ? n : 25;
+  },
+
   // Cakupan bawaan grafik "Trend Jumlah Unit Terpasang" (kolom pada sheet Trend Terpasang).
   // 'Total' = seluruh unit terpasang (BANANA/GUAVA ikut). Sebelumnya 'AW08-AW15' membuat kartu
   // menampilkan 0 saat semua unit berada di BANANA/GUAVA.

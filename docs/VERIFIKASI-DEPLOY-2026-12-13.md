@@ -129,3 +129,18 @@ Setelah pemilik menyatakan handoff Apps Script **sudah clear**, pekerjaan repo d
 **Riwayat izin CI/CD:** percobaan awal memperbarui `.github/workflows/pages.yml` ditolak lewat `git push` (*"refusing to allow a GitHub App to create or update workflow … without `workflows` permission"*) maupun GitHub Contents API (HTTP 403). Pemeriksaan `gh api /user/installations` menunjukkan GitHub App **`arena-ai-coding-agent`** (installation `158015065`) belum memiliki permission `workflows`. Setelah pemilik menambahkan **`Workflows: write`**, menyetujui perubahan permission instalasi, dan reconnect koneksi GitHub di Arena, token baru memiliki `workflows: write`; patch `docs/PATCH-PAGES-NODE24-2026-12-13.diff` lalu diterapkan. Arsip patch tetap disimpan, dan `tests/static.test.js` kini memeriksa langsung isi workflow. Perubahan ini ditujukan untuk menghapus annotasi Node 20 pada run Pages berikutnya.
 
 Regresi: `node tests/run-all.js` → **8 suite / 404 pemeriksaan / 0 gagal**; `git diff --check` bersih. Tidak ada perubahan data produksi, `Code.gs`, `writeApi.url`, PIN, atau `Script Properties`.
+
+
+---
+
+## 10. Audit menyeluruh 13-12-2026 (Tahap 6, v87)
+
+Setelah izin `workflows` aktif dan patch Node 24 diterapkan (PR #9), pemilik meminta audit kebenaran data, kualitas sinkronisasi, stabilitas, performa, tampilan, dan tombol.
+
+**Rekonsiliasi read-only** (konektor `google_sheets`, tanpa satu pun tool tulis) vs render publik `?v=86`: 22 unit, 1.150 sumber air, 22.231 pipa, 154 mesin, 123 irrigator, 84 unit pendukung, 26 tangki / 86.800 L, 21 unit bergerak aktif + 4 FADA, 56 sumur aktif dari 64 catatan, 16 baris trend, volume 20.101.403,343 m³, 945 lebung / 205 deep well / PG2 296, serta 4.779 pipa Poor/Reject — **semuanya cocok**. `Trend!A2` masih `11/28/2026`, `Waktu Catat` 13 Des masih `10:39:16`, `" Ukur "` masih ada → tidak ada sel produksi yang berubah akibat audit.
+
+**Perbaikan:** `src=` snapshot Trend mengikuti asal cache (`buka`) atau sinkron (`sync`) lewat helper murni; ukuran halaman dari `localStorage` disanitasi agar `<select>` dan state tidak beda. Versi **`?v=87` / `fs-pg2-v87`**.
+
+**Audit UI:** `tests/ui-smoke.test.js` menjalankan seluruh JS dengan CSV tiruan pada 1440 px & 375 px. 19 cek per viewport: header, 10 tab, filter, sort, pager, multi-select, modal, export, peta, Escape, Sync → **0 error, 0 warning, 11 fetch (10 CSV + 1 snapshot stub), 0 POST**. Tombol tulis-balik hanya dicek keberadaan handler, sengaja tidak diklik. jsdom tidak menghitung layout piksel; audit visual CSS dilakukan statis (breakpoint 720/380/1100/900/600, target sentuh 44 px, tab bisa digeser, `prefers-reduced-motion`).
+
+Regresi: `npm test` → **9 suite / 438 pemeriksaan / 0 gagal**; `git diff --check` bersih. Tidak ada perubahan `Code.gs`, `writeApi.url`, PIN, `Script Properties`, deployment Apps Script, maupun sel spreadsheet. Rincian lengkap: `docs/AUDIT-MENYELURUH-2026-12-13.md`.
