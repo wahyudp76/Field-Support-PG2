@@ -93,11 +93,13 @@ ok(/kolom bertipe|typed column|menetapkan format nomor/.test(read('docs/PANDUAN-
   'panduan memuat troubleshooting kolom bertipe / format ditolak');
 
 console.log('\n== 6. CI/CD & prasyarat 3c ==');
-const wfPatch = read('docs/PATCH-PAGES-NODE24-2026-12-13.diff');
-ok(/actions\/checkout@v7/.test(wfPatch) && /actions\/configure-pages@v6/.test(wfPatch) &&
-   /actions\/upload-pages-artifact@v5/.test(wfPatch) && /actions\/deploy-pages@v5/.test(wfPatch),
-  'patch upgrade workflow Node 24 tersedia (belum diterapkan: izin workflows)');
-ok(/include-hidden-files:\s*true/.test(wfPatch), 'patch menjaga .nojekyll tetap ter-upload');
+const wf = read('.github/workflows/pages.yml');
+const wfPatch = 'docs/PATCH-PAGES-NODE24-2026-12-13.diff';
+ok(/actions\/checkout@v7/.test(wf) && /actions\/configure-pages@v6/.test(wf) &&
+   /actions\/upload-pages-artifact@v5/.test(wf) && /actions\/deploy-pages@v5/.test(wf),
+  'workflow Pages memakai aksi native Node 24 (bebas warning Node 20)');
+ok(/include-hidden-files:\s*true/.test(wf) && exists(wfPatch),
+  '.nojekyll ter-upload & arsip patch upgrade disimpan');
 ok(exists('.nojekyll'), 'berkas .nojekyll ada di repo');
 ok(/diagFromQuery/.test(read('assets/js/config.js')) && /diagFromQuery\(location\.search\)/.test(read('assets/js/app.js')),
   'diagnostik payload ?diag=1 terpasang di config & app');

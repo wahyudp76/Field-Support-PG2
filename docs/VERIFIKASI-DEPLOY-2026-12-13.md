@@ -113,7 +113,7 @@ Perbaikan: nilai tanggal kini di-`flush()` sebelum format dicoba; `setNumberForm
 
 ---
 
-## 9. Tahap 5 lanjutan (13-12-2026): prasyarat 3c & handoff CI/CD
+## 9. Tahap 5 lanjutan (13-12-2026): prasyarat 3c & CI/CD Node 24
 
 Setelah pemilik menyatakan handoff Apps Script **sudah clear**, pekerjaan repo dilanjutkan:
 
@@ -122,10 +122,10 @@ Setelah pemilik menyatakan handoff Apps Script **sudah clear**, pekerjaan repo d
 | Diagnostik 3c | ✅ `?diag=1` → `DataLayer.diagReport()` mencatat byte per sheet fisik ke konsol |
 | Kanal baca | ✅ **tetap** `tqx=out:csv` (belum pindah JSON) |
 | Versi aset | ✅ `?v=85` / `fs-pg2-v85` → **`?v=86` / `fs-pg2-v86`** |
-| Workflow Pages Node 24 | ⏳ **HANDOFF** — `docs/PATCH-PAGES-NODE24-2026-12-13.diff` belum diterapkan |
+| Workflow Pages Node 24 | ✅ `checkout@v7` / `configure-pages@v6` / `upload-pages-artifact@v5` / `deploy-pages@v5`, `include-hidden-files: true` |
 
 `?diag=1` bersifat ops-in, tidak disimpan, tidak mengubah parser/KPI/cache/izin. `tests/diag.test.js` (23 pemeriksaan) membuktikan tanpa parameter tidak ada pengukuran dan URL tetap CSV. Ini hanya **prasyarat** *"ukur bandwidth nyata per sheet"*; kanal JSON ringkas dan penguatan akses baca masih menunggu keputusan pemilik + salinan spreadsheet + uji A/B. Tahap 4 (uji tulis nyata) juga tetap menunggu salinan + deployment terpisah + PIN uji.
 
-**Kendala izin CI/CD:** percobaan memperbarui `.github/workflows/pages.yml` ke `checkout@v7` / `configure-pages@v6` / `upload-pages-artifact@v5` / `deploy-pages@v5` ditolak baik lewat `git push` (*"refusing to allow a GitHub App to create or update workflow … without `workflows` permission"*) maupun GitHub Contents API (HTTP 403). Patch tetap disimpan di repo dan dijaga `tests/static.test.js`; `include-hidden-files: true` ada di dalamnya agar `.nojekyll` tetap terdeploy. Sampai pemilik menerapkan patch atau memberi izin `workflows`, annotasi Node 20 masih muncul walaupun deploy sukses.
+**Riwayat izin CI/CD:** percobaan awal memperbarui `.github/workflows/pages.yml` ditolak lewat `git push` (*"refusing to allow a GitHub App to create or update workflow … without `workflows` permission"*) maupun GitHub Contents API (HTTP 403). Pemeriksaan `gh api /user/installations` menunjukkan GitHub App **`arena-ai-coding-agent`** (installation `158015065`) belum memiliki permission `workflows`. Setelah pemilik menambahkan **`Workflows: write`**, menyetujui perubahan permission instalasi, dan reconnect koneksi GitHub di Arena, token baru memiliki `workflows: write`; patch `docs/PATCH-PAGES-NODE24-2026-12-13.diff` lalu diterapkan. Arsip patch tetap disimpan, dan `tests/static.test.js` kini memeriksa langsung isi workflow. Perubahan ini ditujukan untuk menghapus annotasi Node 20 pada run Pages berikutnya.
 
 Regresi: `node tests/run-all.js` → **8 suite / 404 pemeriksaan / 0 gagal**; `git diff --check` bersih. Tidak ada perubahan data produksi, `Code.gs`, `writeApi.url`, PIN, atau `Script Properties`.
