@@ -140,10 +140,15 @@
   /* ---------- fetch dengan timeout + retry ---------- */
   async function fetchText(url, label, tries = 3) {
     let lastErr;
+    // Prioritas unduh untuk sheet besar (lihat APP_CONFIG.fetchPriority). Opsi ini hanya
+    // petunjuk bagi browser; bila tidak didukung, properti tambahan diabaikan tanpa error.
+    const priority = (APP_CONFIG.fetchPriority || {})[label];
     for (let i = 0; i < tries; i++) {
       const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 20000);
       try {
-        const res = await fetch(url, { cache: 'no-store', signal: ctl.signal });
+        const opts = { cache: 'no-store', signal: ctl.signal };
+        if (priority) opts.priority = priority;
+        const res = await fetch(url, opts);
         clearTimeout(t);
         if (res.status === 429 || res.status >= 500) throw new Error('HTTP ' + res.status);
         if (!res.ok) throw Object.assign(new Error('HTTP ' + res.status + ' saat mengambil sheet "' + label + '"'), { fatal: true });
@@ -304,7 +309,15 @@
 
   /* ---------- Ambil semua sheet paralel ---------- */
   async function fetchAll() {
-    const keys = Object.keys(APP_CONFIG.sheets);
+    // Mulai sheet berprioritas lebih dulu agar antrean jaringan mendahulukan berkas
+    // terbesar. HANYA urutan INISIASI yang berubah: hasil tetap dipetakan berdasarkan
+    // key (lihat results.forEach di bawah), dan urutan relatif dalam tiap kelompok
+    // dijaga eksplisit dengan filter — tidak bergantung pada stabilitas Array.sort().
+    // Ini penting karena memo fetchSheet mengandalkan 3 key "Unit Pendukung" berurutan.
+    const all = Object.keys(APP_CONFIG.sheets);
+    const pri = APP_CONFIG.fetchPriority || {};
+    const isPri = k => !!pri[APP_CONFIG.sheets[k].name];
+    const keys = all.filter(isPri).concat(all.filter(k => !isPri(k)));
     const results = await Promise.allSettled(keys.map(fetchSheet));
     const out = { generatedAt: new Date(), sheets: {} };
     results.forEach((r, i) => {
