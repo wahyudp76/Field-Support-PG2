@@ -11,6 +11,7 @@ const suites = [
   ['Lapisan data (parser, normalisasi, validasi sheet)', 'data.test.js'],
   ['Kontrak sheet (header & kolom KPI)', 'contract.test.js'],
   ['Prioritas unduh sheet (fetch tiruan)', 'fetch-priority.test.js'],
+  ['Auto-sync ops-in (aturan & timer)', 'autosync.test.js'],
   ['Integritas build (versi, tab, aset, sintaks)', 'static.test.js']
 ];
 

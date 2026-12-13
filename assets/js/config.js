@@ -23,6 +23,27 @@ window.APP_CONFIG = {
   // Kunci = nama sheet FISIK persis seperti `sheets[].name`. Nilai: 'high'|'low'|'auto'.
   fetchPriority: { 'Sumber Air': 'high' },
 
+  /* ---------- Tahap 3b: auto-sync ringan, OPS-IN (dua fungsi MURNI, tanpa DOM) ----------
+   * Dipisah dari app.js supaya aturannya bisa diuji tanpa browser.
+   * 1) Auto-sync hidup HANYA bila pengguna sengaja membuka URL dengan
+   *    ?auto=<menit> (dibatasi 5–60 menit). Tanpa parameter → 0 = sinkron
+   *    manual seperti semula. Tidak disimpan di localStorage: tidak mengubah
+   *    kebiasaan tab / perangkat / pengguna lain. ?auto=0 = mati eksplisit.
+   * 2) Alasan sinkron otomatis ditunda; string kosong = boleh berjalan.
+   */
+  autoSyncFromQuery: function (search) {
+    const m = String(search || '').match(/(?:^|[?&])auto=(\d{1,3})(?:&|$)/);
+    if (!m) return 0;
+    const n = Number(m[1]);
+    if (!n) return 0;
+    return Math.min(60, Math.max(5, n)) * 60000;
+  },
+  autoSyncGate: function (hidden, formOpen) {
+    if (hidden) return 'hidden';
+    if (formOpen) return 'form';
+    return '';
+  },
+
   // Cakupan bawaan grafik "Trend Jumlah Unit Terpasang" (kolom pada sheet Trend Terpasang).
   // 'Total' = seluruh unit terpasang (BANANA/GUAVA ikut). Sebelumnya 'AW08-AW15' membuat kartu
   // menampilkan 0 saat semua unit berada di BANANA/GUAVA.

@@ -147,6 +147,11 @@ node tests/run-all.js
 # atau satu suite: node tests/data.test.js | contract.test.js | static.test.js
 ```
 
+### Sinkron otomatis (opsional — nonaktif secara bawaan)
+
+Dashboard **tidak** menyinkron otomatis: data dimuat saat halaman dibuka/reload atau tombol **⟳ Sync** ditekan. Bila sebuah perangkat memang membutuhkan, tambahkan `?auto=<menit>` (**5–60**) pada URL, misalnya `https://wahyudp76.github.io/Field-Support-PG2/?auto=10#sumber`. Saat aktif, sinkron berjalan setiap N menit **hanya ketika tab terlihat**, ditunda bila form tulis-balik terbuka, dan saat tab dibuka kembali melanjutkan sisa jeda (bukan langsung mengunduh ulang). Pengaturan ini **tidak disimpan**, jadi tidak berlaku untuk pengguna/perangkat lain; hapus parameter untuk kembali ke sinkron manual. Detail: `docs/RENCANA-IMPROVEMENT-2026-12-12.md`.
+
+
 
 ## ✏️ Pindah Unit — tulis-balik ke spreadsheet
 

@@ -22,7 +22,7 @@ const exists = p => fs.existsSync(path.join(ROOT, p));
 
 console.log('\n== 1. Sintaks seluruh JavaScript ==');
 ['assets/js/config.js', 'assets/js/data.js', 'assets/js/edit.js', 'assets/js/app.js', 'sw.js',
- 'tests/data.test.js', 'tests/contract.test.js', 'tests/fetch-priority.test.js', 'tests/static.test.js', 'tests/run-all.js'].forEach(f => {
+ 'tests/data.test.js', 'tests/contract.test.js', 'tests/fetch-priority.test.js', 'tests/autosync.test.js', 'tests/static.test.js', 'tests/run-all.js'].forEach(f => {
   let err = null;
   try { cp.execFileSync(process.execPath, ['--check', path.join(ROOT, f)], { stdio: 'pipe' }); } catch (e) { err = String(e.stderr || e.message); }
   ok(!err, f + ' lolos node --check', err);
@@ -77,6 +77,8 @@ ok(/autoRefreshMs:\s*0/.test(read('assets/js/config.js')), 'tanpa auto-refresh (
 ok(/version:\s*17/.test(read('apps-script/Code.gs')), 'Code.gs melaporkan versi 17');
 ok(/fetchPriority:\s*\{/.test(read('assets/js/config.js')), 'config.fetchPriority tersedia (Tahap 3a)');
 ok(/opts\.priority\s*=\s*priority/.test(read('assets/js/data.js')), 'data.js meneruskan hint priority ke fetch');
+ok(/autoSyncFromQuery:/.test(read('assets/js/config.js')) && /autoSyncGate:/.test(read('assets/js/config.js')), 'helper auto-sync ops-in tersedia (Tahap 3b)');
+ok(/autoRefreshMs:\s*0/.test(read('assets/js/config.js')), 'bawaan auto-sync TETAP nonaktif');
 
 console.log('\n================ HASIL STATIS: ' + pass + ' lulus, ' + fail + ' gagal ================');
 if (fail) process.exit(1);

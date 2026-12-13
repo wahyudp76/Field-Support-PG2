@@ -19,12 +19,13 @@ Tujuan: menjalankan improvement **satu per satu**, tiap tahap diverifikasi sebel
 | **1** | Sinkronisasi `README.md` (10 tab, 10 sheet, peran Apps Script, tema tunggal, status PR #1) + pembaruan status `docs/AUDIT-2026-12-11.md`; tambah `tests/static.test.js`, `tests/contract.test.js`, `tests/fixtures/headers.json`, `tests/run-all.js` | **Nol** — tidak ada perubahan file runtime | `node tests/run-all.js`, `git diff --stat` | ✅ **Selesai 12-12-2026** |
 | **2** | UI/UX & aksesibilitas kecil: indikator gulir strip tab di mobile, target sentuh tombol utama ≥ 44 px, fokus keyboard `:focus-visible`, dukungan `prefers-reduced-motion` | Rendah — perubahan tampilan, tanpa logika | `node tests/run-all.js` + pratinjau langsung (desktop & mobile) | ✅ **Selesai 12-12-2026** |
 | **3a** | Prioritas unduh sheet terbesar: `Sumber Air` dimulai lebih dulu & `fetch priority:high` (hint saja) | Rendah — hanya urutan inisiasi + opsi fetch | Tes fungsi `fetchAll()` dengan `fetch` tiruan + `node tests/run-all.js` | ✅ **Selesai 12-12-2026** |
-| **3b** | Arsitektur/kinerja lain: opsi auto-sync ringan saat tab aktif, evaluasi kanal JSON ringkas, penguatan akses baca | Sedang — menyentuh `app.js`/`config.js`/`data.js` | Tes + pratinjau + uji sinkron manual/offline | ⏳ Butuh keputusan pemilik |
+| **3b** | Auto-sync ringan **ops-in**: hanya aktif dengan `?auto=<menit>` (5–60), jeda saat tab tersembunyi/form terbuka, lanjut sisa jeda saat tab aktif lagi | Sedang — menyentuh `config.js` + `app.js`, tapi **bawaan tidak berubah** | Tes fungsi murni + ekstraksi `scheduleAuto()` di vm + `node tests/run-all.js` | ✅ **Selesai 12-12-2026** |
+| **3c** | Evaluasi kanal JSON ringkas & penguatan akses baca publik | Tinggi — mengubah cara baca & izin spreadsheet | Perlu keputusan pemilik + uji pada salinan | ⏳ **Ditunda, tanpa kode diubah** |
 | **4** | Kualitas isian spreadsheet & uji tombol tulis-balik | **Tinggi** — menyentuh data | Hanya pada **salinan** spreadsheet + deployment Apps Script terpisah + PIN uji | ⏳ Butuh salinan & persetujuan |
 
 ## Yang sudah disiapkan pada Tahap 1
 
-- `tests/run-all.js` — satu perintah untuk seluruh suite (saat ini 4 suite / **210 pemeriksaan, 0 gagal**).
+- `tests/run-all.js` — satu perintah untuk seluruh suite (saat ini 5 suite / **252 pemeriksaan, 0 gagal**).
 - `tests/static.test.js` — sintaks JS, keselarasan versi aset/service worker, kelengkapan aset & ikon, keselarasan tab ↔ view ↔ shortcut manifest, regresi AUD-09/10/11/16.
 - `tests/contract.test.js` + `tests/fixtures/headers.json` — sidik jari header 12 sheet: `mustCols`, `keyHeader`, `endHeader`, penanda blok `Unit Pendukung`, dan kolom yang dipakai KPI/filter/grafik. Ini pencegah kelas bug AUD-01 (salah cakupan kolom) dan AUD-04 (sheet salah terbaca diam-diam).
 - Tripwire kebijakan: tes **akan gagal** bila `autoRefreshMs`, `trendDefaultScope`, `dripCommodities`, domain `Pompa`, atau versi aset berubah tanpa pembaruan tes → perubahan perilaku tidak bisa lolos diam-diam.
@@ -52,6 +53,38 @@ Tujuan: menjalankan improvement **satu per satu**, tiap tahap diverifikasi sebel
 **Cara kerja & batasannya:** `priority` adalah *hint* jaringan. Browser yang mendukung (Chrome/Edge 101+, Firefox 132+, Safari 17.2+) dapat mendahulukan berkas terbesar; browser lama mengabaikannya tanpa error, sehingga perilaku lama tetap berlaku. Ini **tidak** menjamin waktu muat lebih cepat di semua jaringan — pengukuran nyata perlu dilakukan di lapangan sebelum memutuskan Tahap 3b.
 
 **Cara mematikan / mengubah:** hapus atau ubah `fetchPriority` di `config.js`; tidak ada kode lain yang perlu disentuh.
+
+## Catatan Tahap 3b — auto-sync ringan, OPS-IN
+
+**Cara pakai (tidak ada perubahan bagi pengguna biasa):** bawaan tetap `autoRefreshMs = 0`, yaitu sinkron hanya saat halaman dibuka/reload atau tombol **⟳ Sync** ditekan. Untuk perangkat yang memang membutuhkan, tambahkan parameter pada URL, misalnya:
+
+```
+https://wahyudp76.github.io/Field-Support-PG2/?auto=10#sumber
+```
+
+- Nilai **5–60 menit**; di luar itu dibulatkan ke batas terdekat. `?auto=0` = mati eksplisit.
+- **Tidak disimpan** di `localStorage`/cookie: hanya berlaku untuk tab yang membuka URL tersebut, tidak mengubah perangkat atau pengguna lain.
+- Fragment `#sumber` tetap boleh dipakai; `history.replaceState(..., '#' + tab)` mempertahankan query string.
+- Menonaktifkan: hapus `?auto=…` dari URL lalu muat ulang.
+
+**Aturan pengaman saat aktif**
+- Timer **dimatikan** saat `document.hidden` (tab/iframe tersembunyi) → hemat kuota Google Sheets & baterai.
+- Timer **ditunda 30 detik** bila form tulis-balik terbuka → data tidak berubah saat pengguna sedang mengetik.
+- Saat tab kembali terlihat, dihitung **sisa jeda** dari `lastSyncAt`; sinkron langsung (1,5 dtk) hanya bila data sudah melewati interval.
+- `snapshotTrend()` sudah dibatasi maksimal 1× per jam per perangkat untuk panggilan non-manual, jadi auto-sync tidak menambah beban tulis ke Apps Script secara berarti.
+
+**Yang diubah:** `config.js` (`autoSyncFromQuery`, `autoSyncGate` — fungsi murni), `app.js` (baca `location.search` sekali saat muat, `scheduleAuto`, `visibilitychange`, judul tombol Sync), `index.html`/`sw.js` (`?v=84` ↔ `fs-pg2-v84`), `tests/autosync.test.js` (39 pemeriksaan: helper murni + perilaku `scheduleAuto()` yang diekstrak dari sumber dan dijalankan di vm dengan timer/DOM tiruan).
+
+**Yang tidak diubah:** kanal baca `gviz` CSV, URL spreadsheet, jumlah sheet, logika KPI/filter/tabel, tulis-balik/PIN, `Code.gs`, data spreadsheet, dan kebijakan bawaan.
+
+## Evaluasi yang sengaja ditunda (3c)
+
+Dua rekomendasi audit **tidak** diimplementasikan sekarang karena menyentuh keputusan pemilik, bukan sekadar kode:
+
+1. **Kanal JSON ringkas.** `gviz/tq?tqx=out:csv` saat ini mengirim seluruh kolom sheet (termasuk kolom panjang yang tidak dipakai dashboard). Mengganti ke `tqx=out:json` + `tq` (SELECT kolom tertentu) berpotensi mengecilkan payload, tetapi mengubah format respons, penanganan tanggal/angka Indonesia, dan deteksi blok `Unit Pendukung`. Risiko salah KPI terlalu besar tanpa salinan spreadsheet + uji A/B. Perlu diukur dulu: bandwidth nyata per sheet dari lapangan.
+2. **Penguatan akses baca.** Spreadsheet harus tetap *Anyone with the link → Viewer* agar `gviz` CSV bekerja tanpa autentikasi; konsekuensinya sheet log (yang memuat email pengguna) ikut terbaca publik. Membatasi akses berarti pindah ke autentikasi/backend proxy — perubahan arsitektur + biaya, dan dapat memutus PWA offline. **Butuh keputusan tertulis pemilik** sebelum disentuh.
+
+Keduanya dicatat di sini agar tidak hilang, tanpa mengubah perilaku aplikasi hari ini.
 
 ## Cara verifikasi tiap tahap
 

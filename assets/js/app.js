@@ -7,6 +7,14 @@
 (function () {
   'use strict';
   const { toNumber } = DataLayer;
+
+  /* ---------- Tahap 3b: auto-sync ringan OPS-IN ----------
+   * Bawaan TETAP autoRefreshMs = 0 (sinkron manual). Auto-sync hanya hidup bila
+   * pengguna sengaja menambahkan ?auto=<menit> (5–60) pada URL, mis. /?auto=10.
+   * Tidak disimpan di localStorage → tidak mengubah tab/perangkat/pengguna lain.
+   * Aturan murni ada di config.autoSyncFromQuery / autoSyncGate (diuji offline). */
+  const OPTIN_AUTO_MS = APP_CONFIG.autoSyncFromQuery ? APP_CONFIG.autoSyncFromQuery(location.search) : 0;
+  if (OPTIN_AUTO_MS) APP_CONFIG.autoRefreshMs = OPTIN_AUTO_MS;
   const PAGE_SIZES = [25, 50, 100, 250, 'Semua'];
   const PALETTE = ['#64748b', '#6b94c2', '#5f9f78', '#b8893a', '#b25454', '#7a6a99', '#5b9aa0', '#94a3b8', '#8fb0d0', '#9cc3a8', '#d4b06a', '#c98585', '#a797c2', '#475569']; // abu dominan + warna lembut
   // Peta warna cerah lama → versi lembut (tema abu-abu santai)
@@ -239,13 +247,20 @@
   function loadCache() {
     try { const c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); if (!c || !c.sheets || Date.now() - c.at > 7 * 864e5) return null; return c; } catch (e) { return null; }
   }
-  // Sinkron otomatis NONAKTIF (autoRefreshMs = 0): data dimuat saat halaman dibuka/reload dan saat tombol Sync ditekan.
-  // scheduleAuto hanya dipakai bila autoRefreshMs > 0; saat aktif pun ditunda selama kartu tulis-balik terbuka.
+  // Sinkron otomatis NONAKTIF secara bawaan (autoRefreshMs = 0): data dimuat saat halaman
+  // dibuka/reload dan saat tombol Sync ditekan. Bila diaktifkan ops-in lewat ?auto=...,
+  // timer dijeda saat tab tersembunyi (hemat kuota/baterai) atau form tulis-balik terbuka.
   const editOpen = () => { const m = document.getElementById('editModal'); return !!(m && m.classList.contains('show')); };
   function scheduleAuto(ms) {
-    clearTimeout(timer); if (!APP_CONFIG.autoRefreshMs) return;
+    clearTimeout(timer); timer = null;
+    if (!APP_CONFIG.autoRefreshMs || document.hidden) return;
     timer = setTimeout(() => {
-      if (editOpen()) { $('syncInfo').textContent = 'Sinkron otomatis ditunda (form terbuka)'; scheduleAuto(30000); return; }
+      // Fallback bila config.js tersaji dari cache lama (offline) sementara app.js sudah baru.
+      const gate = APP_CONFIG.autoSyncGate
+        ? APP_CONFIG.autoSyncGate(document.hidden, editOpen())
+        : (document.hidden ? 'hidden' : editOpen() ? 'form' : '');
+      if (gate === 'hidden') { timer = null; return; }
+      if (gate === 'form') { $('syncInfo').textContent = 'Sinkron otomatis ditunda (form terbuka)'; scheduleAuto(30000); return; }
       loadData(false);
     }, ms);
   }
@@ -258,10 +273,11 @@
     const t = new Date(lastSyncAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
     el.textContent = 'Update ' + t + (m >= 1 ? ' · ' + (m < 60 ? m + ' mnt lalu' : Math.floor(m / 60) + ' jam lalu') : '');
     if (!APP_CONFIG.autoRefreshMs) { dot.className = m >= 30 ? 'dot stale' : 'dot'; el.title = m >= 30 ? 'Data sudah ' + m + ' menit — klik ⟳ Sync untuk memuat ulang dari spreadsheet' : 'Sinkron manual (tombol ⟳ Sync) atau saat halaman dibuka'; }
+    else { dot.className = 'dot'; el.title = 'Sinkron otomatis aktif setiap ' + Math.round(APP_CONFIG.autoRefreshMs / 60000) + ' menit saat tab terlihat (ops-in ?auto=…)'; }
   }
   setInterval(tickAge, 60000);
   window.loadData = async function (manual) {
-    if (!manual && editOpen() && APP_CONFIG.autoRefreshMs) { scheduleAuto(30000); return; }
+    if (!manual && APP_CONFIG.autoRefreshMs && (document.hidden || editOpen())) { scheduleAuto(30000); return; }
     if (loading) return; loading = true;
     const btn = $('refreshBtn'); btn.disabled = true; $('syncInfo').textContent = window.__fromCache ? $('syncInfo').textContent : 'Sinkron…'; $('syncDot').className = 'dot'; window.__fromCache = false;
     try {
@@ -271,7 +287,12 @@
       snap.then(j => { if (j && j.ok && (j.changed || !(RAW.trend && RAW.trend.rows.length))) return DataLayer.fetchSheet('trend').then(t => { if (t && !t.error) { t.stale = false; RAW.trend = t; renderTrendAll(); } }); }).catch(() => {});
       if (!onData.failed) { saveCache(d); lastSyncAt = Date.now(); }
       if (manual && !onData.failed) toast('Data berhasil disinkronkan ✔');
-      if (!APP_CONFIG.autoRefreshMs && !onData.failed) { const b = $('refreshBtn'); if (b) b.title = 'Sinkron manual — tidak ada sinkron otomatis. Terakhir: ' + new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }); }
+      if (!onData.failed) {
+        const b = $('refreshBtn');
+        if (b) b.title = (APP_CONFIG.autoRefreshMs
+          ? 'Sinkron otomatis aktif setiap ' + Math.round(APP_CONFIG.autoRefreshMs / 60000) + ' menit saat tab terlihat (ops-in ?auto=…). '
+          : 'Sinkron manual — tidak ada sinkron otomatis. ') + 'Terakhir: ' + new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+      }
     } catch (e) {
       $('syncDot').className = 'dot err'; $('syncInfo').textContent = 'Gagal sinkron';
       toast('Gagal memuat data: ' + e.message, true);
@@ -1663,7 +1684,14 @@
   $('modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
   $('sheetLink').href = 'https://docs.google.com/spreadsheets/d/' + APP_CONFIG.spreadsheetId;
   window.addEventListener('hashchange', () => switchTab(location.hash.replace('#', '')));
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && APP_CONFIG.autoRefreshMs) scheduleAuto(1500); });
+  // Tab tersembunyi → matikan timer (hemat kuota & baterai). Tab aktif lagi →
+  // lanjutkan SISA jeda; bila data sudah tertinggal, sinkron setelah 1,5 dtk.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { clearTimeout(timer); timer = null; return; }
+    if (!APP_CONFIG.autoRefreshMs) return;
+    const sisa = APP_CONFIG.autoRefreshMs - (Date.now() - lastSyncAt);
+    scheduleAuto(sisa > 0 ? sisa : 1500);
+  });
   window.addEventListener('error', e => { if (/Chart/.test(e.message)) toast('Library grafik gagal dimuat — periksa koneksi internet', true); });
   if (typeof Chart === 'undefined') toast('Library grafik (Chart.js) tidak termuat — grafik disembunyikan', true);
   else Chart.defaults.font.family = 'Inter, system-ui, sans-serif';
