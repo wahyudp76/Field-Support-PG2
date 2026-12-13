@@ -1,6 +1,6 @@
 # 💧 Field Support Irigasi PG 2 — Dashboard Monitoring
 
-Dashboard web interaktif untuk memonitor operasional irigasi PG 2. Data dibaca **langsung & real-time** dari Google Spreadsheet, dihosting gratis di **GitHub Pages** (tanpa server / Apps Script).
+Dashboard web interaktif (PWA) untuk memonitor operasional irigasi PG 2. Data **dibaca** langsung dari Google Spreadsheet lewat endpoint CSV publik dan dihosting gratis di **GitHub Pages** tanpa server. Untuk **menulis balik** (Pasang / Pindah / Tarik / Tukar Unit, Pindah Pompa, Repair format, dan catatan trend harian) dipakai Web App **Google Apps Script** yang dilindungi PIN — lihat `apps-script/Code.gs` dan bagian ✏️ di bawah.
 
 🔗 **Live:** https://wahyudp76.github.io/Field-Support-PG2/
 📊 **Sumber data:** [Google Spreadsheet](https://docs.google.com/spreadsheets/d/1WbGTDqC0Anh6O54twsJfiBiWcTri7FHyQjXIFrOoLz4)
@@ -9,13 +9,18 @@ Dashboard web interaktif untuk memonitor operasional irigasi PG 2. Data dibaca *
 
 | Tab | Isi |
 |---|---|
-| 📊 Overview | KPI gabungan, grafik wilayah / engine / sumber air / status irrigator, ringkasan kondisi peralatan |
-| 🚜 Detail Terpasang | Unit irigasi terpasang per wilayah (engine + irrigator), tren pemasangan per tanggal |
-| 🌊 Sumber Air | Inventaris lebung & deep well, volume real & potensi (m³), status pengukuran |
-| ⚙️ Mesin | Inventaris engine + kondisi komponen (A/B/C), komponen paling sering bermasalah |
-| 💦 Irrigator | Inventaris irrigator + kondisi komponen, status terpasang / rusak |
+| 📊 Overview | 7 kartu KPI (lapangan + peralatan/armada), grafik wilayah / engine / sumber air / status irrigator, ranking wilayah, trend, timeline pemasangan, kondisi peralatan, resume pipa & unit pendukung |
+| 🚜 Detail Terpasang | Satu baris = satu titik irigasi (engine [+ irrigator] + sumber air), tren pemasangan, serta tombol Pasang / Pindah / Tarik / Tukar Unit |
+| 🌊 Sumber Air | Inventaris lebung/reservoir & deep well seluruh PG (default PG2), volume real & potensi (m³), status pengukuran & pompa |
+| 🛢️ Sumur Bor | Catatan maintenance & komponen pompa sumur bor per lokasi (sheet `Pompa Sumur`), komponen bekas/repair, umur maintenance |
+| ⚙️ Mesin | Inventaris engine + kondisi komponen (A/B/C), komponen paling sering bermasalah, status & hasil inspeksi |
+| 💦 Irrigator | Inventaris irrigator + kondisi komponen, status terpasang / standby / rusak |
+| 🔩 Pipa | Matriks agregat Placement × jenis × kondisi (satuan batang), cek silang `Grand Total` |
+| 🚜 Unit Pendukung | 3 tabel: unit pendukung per wilayah, tangki air & kapasitas (liter), unit bergerak/kendaraan (termasuk status dilelang/FADA) |
+| 🗺️ Peta | Titik sumber air PG2 berkoordinat (Leaflet + fallback SVG), tautan ke unit terpasang & peringatan data |
+| 🕘 Riwayat | Timeline pemasangan / pindah / tarik / tukar unit & pindah pompa dari sheet log |
 
-Setiap tab: filter dropdown per kolom kunci, pencarian global, sort klik header, pagination, klik baris → detail lengkap, export CSV (hasil filter), tema gelap/terang, sinkron manual lewat tombol Sync (tanpa auto-refresh), badge & chip berwarna.
+Setiap tab bertabel: filter checklist per kolom kunci, pencarian, sort klik header, pagination, klik baris → detail lengkap, freeze kolom, mode kolom ringkas, export CSV (hasil filter), badge & chip berwarna. Di header tersedia pencarian global (`/` atau Ctrl+K), **📋 Ringkasan harian** siap kirim WhatsApp, **⚠️ peringatan data**, **⬇ Export CSV**, dan **⟳ Sync**. Tampilan memakai **satu tema terang monokrom**. **Tanpa auto-refresh** (`autoRefreshMs = 0`): data diperbarui saat halaman dibuka/reload atau saat tombol Sync ditekan.
 
 ## PWA (Installable)
 
@@ -33,12 +38,16 @@ Field-Support-PG2/
 │   ├── css/style.css          # Tema & tampilan
 │   ├── js/config.js           # ⚙️ Konfigurasi: ID spreadsheet, nama sheet, batas kolom
 │   ├── js/data.js             # Ambil & parsing CSV dari Google Sheets, normalisasi data
-│   ├── js/app.js              # Logika dashboard: KPI, filter, grafik, tabel, export
+│   ├── js/app.js              # Logika dashboard: KPI, filter, grafik, tabel, peta, riwayat, laporan
+│   ├── js/edit.js             # Form tulis-balik ke spreadsheet (Pindah/Pasang/Tarik/Tukar/Pompa/Repair)
 │   ├── img/og-cover.png        # gambar preview saat link dibagikan
 │   └── icons/                  # ikon PWA 72–512 px (any + maskable), apple-touch, favicon
+├── apps-script/Code.gs         # Web App Apps Script: tulis-balik + snapshot trend (PIN + LockService)
+├── docs/                       # Audit, catatan perubahan data, rencana peningkatan
+├── tests/                      # Tes regresi offline: data, kontrak sheet, integritas build
 ├── manifest.webmanifest        # Web App Manifest (installable PWA)
 ├── sw.js                       # Service worker: app shell offline + cache data terakhir
-├── .github/workflows/pages.yml# Auto-deploy ke GitHub Pages saat push ke main
+├── .github/workflows/pages.yml # Auto-deploy ke GitHub Pages saat push ke main
 ├── .nojekyll
 └── README.md
 ```
@@ -49,10 +58,11 @@ Dashboard memanggil endpoint CSV publik Google Sheets:
 ```
 https://docs.google.com/spreadsheets/d/<ID>/gviz/tq?tqx=out:csv&sheet=<Nama Sheet>
 ```
-Syarat: spreadsheet dibagikan **"Anyone with the link → Viewer"**. Setiap perubahan di spreadsheet langsung tampil setelah refresh (atau sinkron manual lewat tombol Sync (tanpa auto-refresh)).
+Syarat: spreadsheet dibagikan **"Anyone with the link → Viewer"**. Perubahan di spreadsheet tampil setelah halaman dimuat ulang atau tombol **⟳ Sync** ditekan — tidak ada sinkron otomatis.
 
-Sheet yang dibaca: `Detail Terpasang`, `Sumber Air`, `Mesin`, `Irrigator`.
-Pembacaan kolom berhenti pada header kosong pertama atau kolom terakhir yang ditentukan di `config.js` (`endHeader`), sehingga tabel pivot/catatan di sebelah kanan data **tidak ikut terbaca**.
+Sheet yang dibaca (**10 sheet fisik → 12 kunci** di `config.js`): `Detail Terpasang`, `Sumber Air`, `Pompa Sumur`, `Mesin`, `Irrigator`, `Pipa`, `Unit Pendukung` (3 blok tabel), `Trend Terpasang`, `Log Perpindahan`, `Log Pompa Sumur`. `edit.js` juga membaca `Master lokasi` untuk autocomplete kode lokasi → Wil. Sheet `Summary` dan `Dermaga SPE` tidak dibaca dashboard.
+
+Pembacaan kolom berhenti pada header kosong pertama atau kolom terakhir yang ditentukan di `config.js` (`endHeader`), sehingga tabel pivot/catatan di sebelah kanan data **tidak ikut terbaca**. Kontrak header ini dijaga oleh `tests/contract.test.js` beserta snapshot `tests/fixtures/headers.json`: bila nama/urutan kolom berubah, jalankan `node tests/run-all.js` sebelum merilis.
 
 ## Aktifkan GitHub Pages (sekali saja)
 
@@ -120,13 +130,20 @@ Kode Air yang dipakai lebih dari satu titik **tidak** diperingatkan (satu lebung
 
 - Ganti ID spreadsheet / nama sheet → `assets/js/config.js`
 - Ubah kolom filter, KPI, atau grafik → objek `CONFIG` di `assets/js/app.js`
-- Ubah warna / tema → variabel CSS di `assets/css/style.css`
+- Ubah warna / tema → variabel CSS di `assets/css/style.css` (satu tema terang; `?v=` di `index.html` dan `VERSION` di `sw.js` wajib dinaikkan berbarengan)
+- Periksa regresi sebelum push → `node tests/run-all.js`
 
 ## Menjalankan Lokal
 
 Cukup buka `index.html` di browser, atau jalankan server statis:
 ```bash
-python3 -m http.server 8080
+python3 -m http.server 8080 --bind 0.0.0.0
+```
+
+Pemeriksaan regresi offline (tanpa jaringan, ~1 detik):
+```bash
+node tests/run-all.js
+# atau satu suite: node tests/data.test.js | contract.test.js | static.test.js
 ```
 
 
@@ -155,7 +172,7 @@ kolom `Lokasi`, `Wil`, `Tanggal` diperbarui; `Kode Air` & `Sumber Air` **mempert
 
 Keamanan: PIN diverifikasi di Apps Script (tidak ada di kode web); baris dicocokkan ulang berdasarkan Lokasi + Kode Engine + Kode Irigator sebelum ditulis; `LockService` mencegah tulis bersamaan.
 
-## Repair all format (Code.gs v11)
+## Repair all format
 Di modal **⚠️ peringatan data** ada tombol **🛠 Repair all format**: memperbaiki otomatis sel yang salah format — tanggal tak baku (ditulis ulang sebagai tanggal asli), angka dengan pemisah ribuan/desimal keliru (ditulis ulang sebagai angka), dan sel rumus error `#REF!/#N/A/...` (rumus disalin ulang dari baris terdekat yang sehat). Memerlukan PIN; nilai lama dicatat di sheet **Log Perbaikan Format**. Temuan duplikat/relasi/nilai ekstrem tetap manual.
 
 Parser tanggal juga mengenali tampilan `29-Mei-2026`, `29 Mei 2026`, `2026/05/29`, `29.05.2026`, `29-05-26`, serial Excel.
@@ -166,7 +183,9 @@ Pindah Pompa Sumur (v12) juga menulis riwayat ke kolom **Keterangan** sheet Sumb
 ## Tukar Unit (engine / irigator)
 Di panel detail unit terpasang → **🔁 Tukar Unit**. Dua mode: *Tukar dengan lokasi lain yang terpasang* (kode unit kedua baris saling bertukar) dan *Ganti dengan unit standby* (unit lama kembali ke bengkel; status di sheet Mesin/Irrigator diperbarui). Hanya kolom Kode Engine/Kode Irigator yang berubah; riwayat ditulis ke Keterangan, Tanggal diisi tanggal tukar, dan tercatat di "Log Perpindahan". Membutuhkan Code.gs **v14** (aksi `swap`; v14 juga memperbaiki error `SHEET_LOG_REPAIR is not defined` pada Perbaikan format).
 
+## Status audit & peningkatan bertahap
 
-
-
-
+- Hasil audit 11-12-2026 (PR **#1**) sudah **di-merge ke `main` pada 10 Des 2026 23:05 UTC** dan terbit di GitHub Pages. Rincian: `docs/AUDIT-2026-12-11.md`.
+- Perubahan data yang sudah disetujui pemilik tercatat di `docs/PERUBAHAN-DATA-2026-12-11.md`. Nilai `nanas` / `pisang` pada kolom `Pompa` **sengaja dibiarkan** (keputusan pemilik 11-12-2026) dan diabaikan dari agregasi.
+- `Code.gs` yang aktif saat ini adalah **v17** (header di atas menyebut versi lama sebagai catatan historis kebutuhan tiap fitur).
+- Peningkatan selanjutnya dijalankan bertahap dengan batas aman dan daftar verifikasi: **`docs/RENCANA-IMPROVEMENT-2026-12-12.md`**.

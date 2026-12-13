@@ -1,0 +1,80 @@
+/* =====================================================================
+ *  Uji STATIS / integritas build (offline, tanpa jaringan)
+ *  Jalankan: node tests/static.test.js   (atau node tests/run-all.js)
+ *
+ *  Menjaga hal-hal yang pernah menimbulkan bug diam-diam:
+ *   - versi aset ?v=NN di index.html tidak sama dengan VERSION sw.js (AUD-11)
+ *   - tab ada di navigasi tetapi tidak punya <section class="view"> (AUD-13)
+ *   - shortcut manifest menunjuk tab yang sudah dihapus
+ *   - aset/service worker menunjuk file yang tidak ada
+ *   - file JS tidak lolos `node --check`
+ * ===================================================================== */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const cp = require('child_process');
+
+const ROOT = path.join(__dirname, '..');
+let pass = 0, fail = 0;
+const ok = (cond, name, extra) => { if (cond) { pass++; console.log('  ✔ ' + name); } else { fail++; console.log('  ✖ ' + name + (extra ? '  → ' + extra : '')); } };
+const read = p => fs.readFileSync(path.join(ROOT, p), 'utf8');
+const exists = p => fs.existsSync(path.join(ROOT, p));
+
+console.log('\n== 1. Sintaks seluruh JavaScript ==');
+['assets/js/config.js', 'assets/js/data.js', 'assets/js/edit.js', 'assets/js/app.js', 'sw.js',
+ 'tests/data.test.js', 'tests/contract.test.js', 'tests/static.test.js', 'tests/run-all.js'].forEach(f => {
+  let err = null;
+  try { cp.execFileSync(process.execPath, ['--check', path.join(ROOT, f)], { stdio: 'pipe' }); } catch (e) { err = String(e.stderr || e.message); }
+  ok(!err, f + ' lolos node --check', err);
+});
+
+const html = read('index.html');
+const sw = read('sw.js');
+const manifest = JSON.parse(read('manifest.webmanifest'));
+
+console.log('\n== 2. Versi aset & service worker (AUD-11) ==');
+const htmlVers = [...new Set([...html.matchAll(/\?v=(\d+)/g)].map(m => m[1]))];
+const swVer = (sw.match(/VERSION\s*=\s*'fs-pg2-v(\d+)'/) || [])[1];
+ok(htmlVers.length === 1, 'index.html memakai satu nomor versi aset', htmlVers.join(', '));
+ok(!!swVer, 'sw.js memuat VERSION fs-pg2-vNN');
+ok(swVer && htmlVers[0] === swVer, '?v= di index.html == VERSION di sw.js', `html=${htmlVers[0]} sw=${swVer}`);
+ok(/ignoreSearch:\s*true/.test(sw), 'sw.js memakai ignoreSearch untuk aset statis');
+
+console.log('\n== 3. Aset yang dirujuk benar-benar ada ==');
+const localRefs = [...html.matchAll(/(?:src|href)="(assets\/[^"?#]+)(?:\?[^"]*)?"/g)].map(m => m[1]);
+const uniqRefs = [...new Set(localRefs)];
+ok(uniqRefs.length >= 5, 'referensi aset lokal terdeteksi', String(uniqRefs.length));
+uniqRefs.forEach(f => ok(exists(f), 'ada: ' + f));
+const scripts = [...html.matchAll(/<script[^>]+src="(assets\/js\/[^"?#]+)(?:\?[^"]*)?"/g)].map(m => m[1]);
+ok(scripts.length === 4 && scripts.includes('assets/js/config.js') && scripts.includes('assets/js/data.js') &&
+   scripts.includes('assets/js/edit.js') && scripts.includes('assets/js/app.js'), '4 modul JS dimuat berurutan (config → data → edit → app)');
+const shell = (sw.match(/const SHELL = \[([\s\S]*?)\];/) || [])[1] || '';
+const shellLocal = [...shell.matchAll(/'(\.\/[^']+)'/g)].map(m => m[1].replace(/^\.\//, ''));
+shellLocal.forEach(f => ok(exists(f) || f === '' || f === 'manifest.webmanifest', 'shell: ' + f));
+manifest.icons.forEach(i => ok(exists(i.src), 'ikon manifest: ' + i.src));
+
+console.log('\n== 4. Navigasi, view & shortcut manifest ==');
+const tabs = [...html.matchAll(/class="tab[^"]*"\s+data-tab="([^"]+)"/g)].map(m => m[1]);
+const views = [...html.matchAll(/id="view-([a-z]+)"/g)].map(m => m[1]);
+ok(tabs.length === 10, 'jumlah tab = 10', String(tabs.length));
+ok(views.includes('overview'), 'Overview punya view statis di index.html');
+tabs.forEach(t => ok(t === 'overview' || views.includes(t), `tab "${t}" punya #view-${t}`));
+const badShortcuts = manifest.shortcuts.filter(s => {
+  const m = (s.url || '').match(/#([a-z]+)$/);
+  return !m || !tabs.includes(m[1]);
+});
+ok(badShortcuts.length === 0, 'semua shortcut manifest menunjuk tab yang ada', badShortcuts.map(s => s.url).join(', '));
+ok(manifest.start_url === '/Field-Support-PG2/' && manifest.scope === '/Field-Support-PG2/', 'start_url/scope manifest sesuai GitHub Pages');
+
+console.log('\n== 5. Kebersihan UI (regresi audit) ==');
+ok(!/id="themeBtn"/.test(html), 'tombol tema mati tidak ada lagi (AUD-10)');
+ok(/<noscript>/.test(html), 'pesan <noscript> tersedia (AUD-16)');
+ok(/id="toast"[^>]*role="status"/.test(html), 'toast punya role=status (AUD-09)');
+ok(/data-theme="light"/.test(html), 'tema bawaan = light (monokrom tunggal)');
+ok(/id="issuesBtn"/.test(html) && /id="rptBtn"/.test(html) && /id="gsBtn"/.test(html) && /id="refreshBtn"/.test(html),
+  'tombol header utama lengkap (peringatan / ringkasan / cari / sync)');
+ok(/autoRefreshMs:\s*0/.test(read('assets/js/config.js')), 'tanpa auto-refresh (kebijakan saat ini)');
+ok(/version:\s*17/.test(read('apps-script/Code.gs')), 'Code.gs melaporkan versi 17');
+
+console.log('\n================ HASIL STATIS: ' + pass + ' lulus, ' + fail + ' gagal ================');
+if (fail) process.exit(1);
