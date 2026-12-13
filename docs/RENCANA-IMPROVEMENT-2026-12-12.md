@@ -23,11 +23,11 @@ Tujuan: menjalankan improvement **satu per satu**, tiap tahap diverifikasi sebel
 | **3a** | Prioritas unduh sheet terbesar: `Sumber Air` dimulai lebih dulu & `fetch priority:high` (hint saja) | Rendah — hanya urutan inisiasi + opsi fetch | Tes fungsi `fetchAll()` dengan `fetch` tiruan + `node tests/run-all.js` | ✅ **Selesai 12-12-2026** |
 | **3b** | Auto-sync ringan **ops-in**: hanya aktif dengan `?auto=<menit>` (5–60), jeda saat tab tersembunyi/form terbuka, lanjut sisa jeda saat tab aktif lagi | Sedang — menyentuh `config.js` + `app.js`, tapi **bawaan tidak berubah** | Tes fungsi murni + ekstraksi `scheduleAuto()` di vm + `node tests/run-all.js` | ✅ **Selesai 12-12-2026** |
 | **3c** | Evaluasi kanal JSON ringkas & penguatan akses baca publik | Tinggi — mengubah cara baca & izin spreadsheet | Perlu keputusan pemilik + uji pada salinan | ⏳ **Ditunda, tanpa kode diubah** |
-| **4** | Kualitas isian spreadsheet & uji tombol tulis-balik | **Tinggi** — menyentuh data | Hanya pada **salinan** spreadsheet + deployment Apps Script terpisah + PIN uji | ⏳ Butuh salinan & persetujuan |
+| **4** | Kualitas isian spreadsheet & uji tombol tulis-balik | **Tinggi** — menyentuh data | Hanya pada **salinan** spreadsheet + deployment Apps Script terpisah + PIN uji | 🔄 **Sebagian 13-12-2026**: audit read-only + protokol + tes dry-run selesai; **eksekusi tulis tetap menunggu salinan & keputusan pemilik** |
 
 ## Yang sudah disiapkan pada Tahap 1
 
-- `tests/run-all.js` — satu perintah untuk seluruh suite (saat ini 5 suite / **252 pemeriksaan, 0 gagal**).
+- `tests/run-all.js` — satu perintah untuk seluruh suite (saat ini 6 suite / **306 pemeriksaan, 0 gagal**).
 - `tests/static.test.js` — sintaks JS, keselarasan versi aset/service worker, kelengkapan aset & ikon, keselarasan tab ↔ view ↔ shortcut manifest, regresi AUD-09/10/11/16.
 - `tests/contract.test.js` + `tests/fixtures/headers.json` — sidik jari header 12 sheet: `mustCols`, `keyHeader`, `endHeader`, penanda blok `Unit Pendukung`, dan kolom yang dipakai KPI/filter/grafik. Ini pencegah kelas bug AUD-01 (salah cakupan kolom) dan AUD-04 (sheet salah terbaca diam-diam).
 - Tripwire kebijakan: tes **akan gagal** bila `autoRefreshMs`, `trendDefaultScope`, `dripCommodities`, domain `Pompa`, atau versi aset berubah tanpa pembaruan tes → perubahan perilaku tidak bisa lolos diam-diam.
@@ -87,6 +87,19 @@ Dua rekomendasi audit **tidak** diimplementasikan sekarang karena menyentuh kepu
 2. **Penguatan akses baca.** Spreadsheet harus tetap *Anyone with the link → Viewer* agar `gviz` CSV bekerja tanpa autentikasi; konsekuensinya sheet log (yang memuat email pengguna) ikut terbaca publik. Membatasi akses berarti pindah ke autentikasi/backend proxy — perubahan arsitektur + biaya, dan dapat memutus PWA offline. **Butuh keputusan tertulis pemilik** sebelum disentuh.
 
 Keduanya dicatat di sini agar tidak hilang, tanpa mengubah perilaku aplikasi hari ini.
+
+## Catatan Tahap 4 (13-12-2026) — persiapan, BUKAN eksekusi tulis
+
+**Yang sudah selesai**
+- `docs/KUALITAS-DATA-2026-12-13.md` — audit kualitas isian **read-only** pada spreadsheet produksi: 7 koordinat kosong (4 PG2 + 2 PG3 + 1 PG1), 1 baris tanggal trend berformat `m/d/yyyy`, 132 `Mesin.Komoditi` kosong yang ternyata 130 `Standby` + 2 `Rusak`, spasi pada `Keterangan Ukur`, serta konfirmasi nilai yang sengaja dibiarkan.
+- `docs/UJI-TULIS-BALIK-2026-12-13.md` — protokol lengkap uji 7 aksi tulis + `verify`/`ping`/`snapshot` pada **salinan**, termasuk cara mengisolasi baca & tulis lewat `localStorage` tanpa mengubah repo, matriks skenario, dan langkah kembali ke produksi.
+- `tests/writeback.test.js` — 53 pemeriksaan **dry-run**: `Code.gs` dijalankan di `vm` dengan layanan Apps Script tiruan; handler penulis diganti spy. Terbukti PIN salah/belum diatur/tanpa field `pin` → **nol penulisan**, aksi benar → tepat satu handler, serta keselarasan nama sheet, header log, daftar aksi, `LockService`, dan bentuk POST.
+
+**Yang sengaja TIDAK dilakukan**
+- Tidak ada sel produksi yang ditulis, tidak ada salinan spreadsheet yang dibuat, tidak ada deployment Apps Script uji, tidak ada PIN uji, dan tidak ada tombol tulis yang ditekan. Sandbox ini tidak punya browser maupun akses deploy Apps Script.
+- Tidak ada perubahan `config.js`, `data.js`, `app.js`, `edit.js`, `Code.gs`, `index.html`, `sw.js`, atau CSS. Karena tidak ada aset yang berubah, versi `?v=84` / `fs-pg2-v84` **tidak dinaikkan** (tidak perlu invalidate cache).
+
+**Yang masih harus diputuskan pemilik:** membuat salinan + deployment uji, lalu menjalankan matriks skenario. Sampai itu terjadi, Tahap 4 **belum selesai** dan tidak boleh ditandai demikian.
 
 ## Cara verifikasi tiap tahap
 

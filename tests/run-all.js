@@ -12,6 +12,7 @@ const suites = [
   ['Kontrak sheet (header & kolom KPI)', 'contract.test.js'],
   ['Prioritas unduh sheet (fetch tiruan)', 'fetch-priority.test.js'],
   ['Auto-sync ops-in (aturan & timer)', 'autosync.test.js'],
+  ['Kontrak tulis-balik (dry-run, tanpa jaringan)', 'writeback.test.js'],
   ['Integritas build (versi, tab, aset, sintaks)', 'static.test.js']
 ];
 
