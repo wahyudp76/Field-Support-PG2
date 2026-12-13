@@ -89,7 +89,7 @@ Tahap 4 tetap **🔄 sebagian selesai**, bukan selesai. URL produksi yang sudah 
 
 ## 6. Regresi repo
 
-Regresi terakhir setelah perbaikan `pem_ss_()` + two-phase flush: `node tests/run-all.js` → **7 suite / 374 pemeriksaan / 0 gagal**; `git diff --check` bersih. Aset runtime dashboard (`index.html`, `sw.js`, `assets/`) tetap tidak berubah, jadi versi `?v=85` / `fs-pg2-v85` tidak dinaikkan. Yang berubah hanyalah berkas handoff Apps Script, tes, dan dokumentasi.
+Regresi pada saat itu setelah perbaikan `pem_ss_()` + two-phase flush: `node tests/run-all.js` → **7 suite / 374 pemeriksaan / 0 gagal**; `git diff --check` bersih. Aset runtime dashboard (`index.html`, `sw.js`, `assets/`) tetap tidak berubah, jadi versi `?v=85` / `fs-pg2-v85` tidak dinaikkan. Yang berubah hanyalah berkas handoff Apps Script, tes, dan dokumentasi.
 
 ---
 
@@ -110,3 +110,22 @@ Setelah §F ditempel, pemilik menjalankan ulang `pem_rapikanTanggalTrend()` dan 
 Pemeriksaan read-only lewat konektor Sheets: `Trend Terpasang` adalah tabel **`tb_trend`** (`table_id 1126993491`) dengan kolom `Tanggal` bertipe **`DATE`**, `Total` `DOUBLE`, `Sumber` `TEXT`, `Waktu Catat` `DATE_TIME`. Google Sheets menolak `setNumberFormat()` pada kolom bertipe tersebut. Karena `setValues()` + `setNumberFormat()` + `flush()` masih satu batch, penolakan membatalkan seluruh tulis: `A2` tetap `11/28/2026`, `" Ukur "` tetap 206 / `" Belum Ukur "` 9. **Tidak ada sel produksi yang berubah.**
 
 Perbaikan: nilai tanggal kini di-`flush()` sebelum format dicoba; `setNumberFormat` dibungkus `try/catch` dan hasilnya dilaporkan sebagai `formatStatus`. Simulasi `flush()` yang melempar error kini ada di `tests/pemeliharaan.test.js` §6 — nilai tetap tersimpan. Rincian & langkah salin ulang: `docs/PANDUAN-APPS-SCRIPT-2026-12-13.md` §G.
+
+---
+
+## 9. Tahap 5 lanjutan (13-12-2026): prasyarat 3c & handoff CI/CD
+
+Setelah pemilik menyatakan handoff Apps Script **sudah clear**, pekerjaan repo dilanjutkan:
+
+| Item | Status |
+|---|---|
+| Diagnostik 3c | ✅ `?diag=1` → `DataLayer.diagReport()` mencatat byte per sheet fisik ke konsol |
+| Kanal baca | ✅ **tetap** `tqx=out:csv` (belum pindah JSON) |
+| Versi aset | ✅ `?v=85` / `fs-pg2-v85` → **`?v=86` / `fs-pg2-v86`** |
+| Workflow Pages Node 24 | ⏳ **HANDOFF** — `docs/PATCH-PAGES-NODE24-2026-12-13.diff` belum diterapkan |
+
+`?diag=1` bersifat ops-in, tidak disimpan, tidak mengubah parser/KPI/cache/izin. `tests/diag.test.js` (23 pemeriksaan) membuktikan tanpa parameter tidak ada pengukuran dan URL tetap CSV. Ini hanya **prasyarat** *"ukur bandwidth nyata per sheet"*; kanal JSON ringkas dan penguatan akses baca masih menunggu keputusan pemilik + salinan spreadsheet + uji A/B. Tahap 4 (uji tulis nyata) juga tetap menunggu salinan + deployment terpisah + PIN uji.
+
+**Kendala izin CI/CD:** percobaan memperbarui `.github/workflows/pages.yml` ke `checkout@v7` / `configure-pages@v6` / `upload-pages-artifact@v5` / `deploy-pages@v5` ditolak baik lewat `git push` (*"refusing to allow a GitHub App to create or update workflow … without `workflows` permission"*) maupun GitHub Contents API (HTTP 403). Patch tetap disimpan di repo dan dijaga `tests/static.test.js`; `include-hidden-files: true` ada di dalamnya agar `.nojekyll` tetap terdeploy. Sampai pemilik menerapkan patch atau memberi izin `workflows`, annotasi Node 20 masih muncul walaupun deploy sukses.
+
+Regresi: `node tests/run-all.js` → **8 suite / 404 pemeriksaan / 0 gagal**; `git diff --check` bersih. Tidak ada perubahan data produksi, `Code.gs`, `writeApi.url`, PIN, atau `Script Properties`.

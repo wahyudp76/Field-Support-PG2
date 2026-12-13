@@ -137,6 +137,21 @@
     return null;
   }
 
+  /* ---------- Tahap 3c (prasyarat): ukur payload, OPS-IN ?diag=1 ----------
+   * Satu baris per unduhan sheet FISIK (memo fetchSheet tetap berlaku).
+   * Yang dicatat hanya ukuran & nama sheet — bukan isi sel, bukan PIN. */
+  const diag = { rows: [] };
+  function diagOn() {
+    try {
+      return !!(APP_CONFIG.diagFromQuery && APP_CONFIG.diagFromQuery(String((global.location && global.location.search) || '')));
+    } catch (_) { return false; }
+  }
+  function diagReset() { diag.rows = []; }
+  function diagReport() {
+    const rows = diag.rows.slice().sort((a, b) => b.bytes - a.bytes);
+    return { enabled: diagOn(), rows: rows, total: rows.reduce((s, r) => s + r.bytes, 0), sheets: rows.length };
+  }
+
   /* ---------- fetch dengan timeout + retry ---------- */
   async function fetchText(url, label, tries = 3) {
     let lastErr;
@@ -152,7 +167,13 @@
         clearTimeout(t);
         if (res.status === 429 || res.status >= 500) throw new Error('HTTP ' + res.status);
         if (!res.ok) throw Object.assign(new Error('HTTP ' + res.status + ' saat mengambil sheet "' + label + '"'), { fatal: true });
-        return await res.text();
+        const text = await res.text();
+        if (diagOn()) {
+          let bytes = text.length;
+          try { bytes = new Blob([text]).size; } catch (_) {}
+          diag.rows.push({ label: String(label), bytes: bytes, chars: text.length });
+        }
+        return text;
       } catch (e) {
         clearTimeout(t); lastErr = e;
         if (e.fatal) throw e;
@@ -329,5 +350,5 @@
     return out;
   }
 
-  global.DataLayer = { fetchAll, fetchSheet, parseCSV, cleanCell, toNumber, toISODate, detectDateOrder, detectNumFormat, classifyNum, checkNum, parseNum };
+  global.DataLayer = { fetchAll, fetchSheet, parseCSV, cleanCell, toNumber, toISODate, detectDateOrder, detectNumFormat, classifyNum, checkNum, parseNum, diagOn, diagReport, diagReset };
 })(window);

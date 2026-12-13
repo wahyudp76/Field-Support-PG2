@@ -94,7 +94,7 @@ Poor/Reject = Galvanis Poor 4.396 + Galvanis Reject 94 + HDPE Poor 289 + HDPE Re
 | `Log Perpindahan` | 188 | Riwayat pasang/pindah/tarik/tukar |
 | `Log Pompa Sumur` | 0 | Baru berisi header |
 
-Log berisi alamat email pengguna pada kolom `Pengguna`. Karena kanal baca dashboard adalah CSV publik, **siapa pun yang memiliki tautan spreadsheet dapat membaca log ini**. Ini bagian dari evaluasi 3c yang masih tertunda (lihat rencana); tidak ada perubahan izin dilakukan hari ini.
+Log berisi alamat email pengguna pada kolom `Pengguna`. Karena kanal baca dashboard adalah CSV publik, **siapa pun yang memiliki tautan spreadsheet dapat membaca log ini**. Ini bagian dari evaluasi 3c yang masih tertunda (lihat rencana); tidak ada perubahan izin dilakukan hari ini. Prasyarat pengukuran payload kini tersedia lewat `?diag=1`, tetapi keputusan izin tetap belum diambil.
 
 ---
 
