@@ -22,12 +22,12 @@ Tujuan: menjalankan improvement **satu per satu**, tiap tahap diverifikasi sebel
 | **2** | UI/UX & aksesibilitas kecil: indikator gulir strip tab di mobile, target sentuh tombol utama ≥ 44 px, fokus keyboard `:focus-visible`, dukungan `prefers-reduced-motion` | Rendah — perubahan tampilan, tanpa logika | `node tests/run-all.js` + pratinjau langsung (desktop & mobile) | ✅ **Selesai 12-12-2026** |
 | **3a** | Prioritas unduh sheet terbesar: `Sumber Air` dimulai lebih dulu & `fetch priority:high` (hint saja) | Rendah — hanya urutan inisiasi + opsi fetch | Tes fungsi `fetchAll()` dengan `fetch` tiruan + `node tests/run-all.js` | ✅ **Selesai 12-12-2026** |
 | **3b** | Auto-sync ringan **ops-in**: hanya aktif dengan `?auto=<menit>` (5–60), jeda saat tab tersembunyi/form terbuka, lanjut sisa jeda saat tab aktif lagi | Sedang — menyentuh `config.js` + `app.js`, tapi **bawaan tidak berubah** | Tes fungsi murni + ekstraksi `scheduleAuto()` di vm + `node tests/run-all.js` | ✅ **Selesai 12-12-2026** |
-| **3c** | Evaluasi kanal JSON ringkas & penguatan akses baca publik | Tinggi — mengubah cara baca & izin spreadsheet | Perlu keputusan pemilik + uji pada salinan | ⏳ **Ditunda, tanpa kode diubah** |
+| **3c** | Evaluasi kanal JSON ringkas & penguatan akses baca publik | Tinggi — mengubah cara baca & izin spreadsheet | Perlu keputusan pemilik + uji pada salinan | 🔄 **Persiapan 13-12-2026**: diagnostik payload `?diag=1` ✅; **kanal JSON & izin baca masih menunggu keputusan pemilik + salinan** |
 | **4** | Kualitas isian spreadsheet & uji tombol tulis-balik | **Tinggi** — menyentuh data | Hanya pada **salinan** spreadsheet + deployment Apps Script terpisah + PIN uji | 🔄 **Sebagian 13-12-2026**: audit read-only + audit ulang, protokol, tes dry-run, dan `ping` deployment produksi v17/PIN ✅; **eksekusi tulis tetap menunggu salinan & keputusan pemilik** |
 
 ## Yang sudah disiapkan pada Tahap 1
 
-- `tests/run-all.js` — satu perintah untuk seluruh suite (saat ini 7 suite / **374 pemeriksaan, 0 gagal**).
+- `tests/run-all.js` — satu perintah untuk seluruh suite (saat ini 8 suite / **404 pemeriksaan, 0 gagal**).
 - `tests/static.test.js` — sintaks JS, keselarasan versi aset/service worker, kelengkapan aset & ikon, keselarasan tab ↔ view ↔ shortcut manifest, regresi AUD-09/10/11/16.
 - `tests/contract.test.js` + `tests/fixtures/headers.json` — sidik jari header 12 sheet: `mustCols`, `keyHeader`, `endHeader`, penanda blok `Unit Pendukung`, dan kolom yang dipakai KPI/filter/grafik. Ini pencegah kelas bug AUD-01 (salah cakupan kolom) dan AUD-04 (sheet salah terbaca diam-diam).
 - Tripwire kebijakan: tes **akan gagal** bila `autoRefreshMs`, `trendDefaultScope`, `dripCommodities`, domain `Pompa`, atau versi aset berubah tanpa pembaruan tes → perubahan perilaku tidak bisa lolos diam-diam.
@@ -86,7 +86,7 @@ Dua rekomendasi audit **tidak** diimplementasikan sekarang karena menyentuh kepu
 1. **Kanal JSON ringkas.** `gviz/tq?tqx=out:csv` saat ini mengirim seluruh kolom sheet (termasuk kolom panjang yang tidak dipakai dashboard). Mengganti ke `tqx=out:json` + `tq` (SELECT kolom tertentu) berpotensi mengecilkan payload, tetapi mengubah format respons, penanganan tanggal/angka Indonesia, dan deteksi blok `Unit Pendukung`. Risiko salah KPI terlalu besar tanpa salinan spreadsheet + uji A/B. Perlu diukur dulu: bandwidth nyata per sheet dari lapangan.
 2. **Penguatan akses baca.** Spreadsheet harus tetap *Anyone with the link → Viewer* agar `gviz` CSV bekerja tanpa autentikasi; konsekuensinya sheet log (yang memuat email pengguna) ikut terbaca publik. Membatasi akses berarti pindah ke autentikasi/backend proxy — perubahan arsitektur + biaya, dan dapat memutus PWA offline. **Butuh keputusan tertulis pemilik** sebelum disentuh.
 
-Keduanya dicatat di sini agar tidak hilang, tanpa mengubah perilaku aplikasi hari ini.
+Keduanya dicatat di sini agar tidak hilang, tanpa mengubah perilaku aplikasi hari ini. **Update 13-12-2026:** prasyarat pengukuran sudah tersedia lewat `?diag=1` (lihat bagian Tahap 5 di bawah), tetapi kanal baca maupun izin tetap tidak diubah.
 
 ## Catatan Tahap 4 (13-12-2026) — persiapan, BUKAN eksekusi tulis
 
@@ -129,6 +129,20 @@ Tidak ada POST, `snapshot`, penulisan sheet, perubahan `Script Properties`, ekse
 **Perbaikan handoff 13-12-2026:** pemilik melaporkan `TypeError: Cannot read properties of null (reading 'getSheetByName')` saat menjalankan `pem_rapikanTanggalTrend()` dari project Apps Script **standalone**. Skrip `PEMELIHARAAN-DATA-2026-12-13.gs` diperbarui dengan `pem_ss_()` → `getActiveSpreadsheet() || openById(PEM_SPREADSHEET_ID)`; `pem_periksaKontrak()` kini melaporkan `sumberSpreadsheet`. Audit read-only memastikan tidak ada sel produksi yang berubah. Rincian: `docs/VERIFIKASI-DEPLOY-2026-12-13.md` §7 + `docs/PANDUAN-APPS-SCRIPT-2026-12-13.md` §F. Pemilik perlu **salin ulang** berkas ke `Pemeliharaan.gs`.
 
 **Perbaikan kedua (13-12-2026):** setelah itu muncul `Exception: Anda tidak dapat menetapkan format nomor sel di kolom yang sedang diedit`. `Trend Terpasang` ternyata tabel `tb_trend` dengan kolom `Tanggal` bertipe `DATE` yang menolak `setNumberFormat()`. Skrip kini menyimpan nilai dengan `flush()` lebih dulu, lalu mencoba format dalam `try/catch`; kegagalan format tidak lagi membatalkan penulisan. Rincian: `docs/VERIFIKASI-DEPLOY-2026-12-13.md` §8 + `docs/PANDUAN-APPS-SCRIPT-2026-12-13.md` §G.
+
+## Lanjutan 13-12-2026 — Tahap 5: CI/CD Node 24 & prasyarat 3c (v86)
+
+Setelah handoff Apps Script dinyatakan **clear** oleh pemilik, dua hal aman dilanjutkan dari repo tanpa menyentuh data produksi:
+
+**1. Workflow Pages bebas warning Node 20.** `.github/workflows/pages.yml` diperbarui ke `actions/checkout@v7`, `configure-pages@v6`, `upload-pages-artifact@v5`, `deploy-pages@v5` — semuanya menargetkan Node 24 secara native ([changelog GitHub](https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/)). `include-hidden-files: true` ditambahkan karena `upload-pages-artifact@v5` secara bawaan melewatkan dotfiles; tanpa itu `.nojekyll` tidak ikut terdeploy.
+
+**2. Prasyarat 3c: diagnostik payload ops-in.** Membuka dashboard dengan `?diag=1` mencatat ukuran byte per unduhan sheet **fisik** ke konsol lewat `DataLayer.diagReport()`. Tidak disimpan di `localStorage`, tidak mengubah URL baca (`tqx=out:csv`), parser, KPI, cache, maupun izin spreadsheet. Ini menjawab catatan lama *"Perlu diukur dulu: bandwidth nyata per sheet dari lapangan"* sebelum berani memutuskan `tqx=out:json` + `tq`. `tests/diag.test.js` (23 pemeriksaan) membuktikan tanpa parameter tetap **nol pengukuran**.
+
+**Yang BELUM diubah (masih butuh pemilik):**
+- kanal JSON ringkas itu sendiri dan pembatasan akses baca / autentikasi (bisa memutus PWA offline);
+- uji tulis nyata Tahap 4: salinan spreadsheet + deployment Apps Script terpisah + PIN uji.
+
+Tidak ada keputusan izin, tidak ada perubahan `Code.gs`, `writeApi.url`, PIN, `Script Properties`, maupun sel produksi. Karena `config.js`, `data.js`, `app.js` berubah, versi dinaikkan berbarengan: **`?v=86` ↔ `fs-pg2-v86`**. `node tests/run-all.js` → **8 suite / 404 pemeriksaan / 0 gagal**; rincian di `docs/VERIFIKASI-DEPLOY-2026-12-13.md` §9.
 
 ## Cara verifikasi tiap tahap
 

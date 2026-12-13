@@ -14,6 +14,7 @@ const suites = [
   ['Auto-sync ops-in (aturan & timer)', 'autosync.test.js'],
   ['Kontrak tulis-balik (dry-run, tanpa jaringan)', 'writeback.test.js'],
   ['Pemeliharaan Apps Script (dry-run spreadsheet tiruan)', 'pemeliharaan.test.js'],
+  ['Diagnostik payload ops-in (prasyarat 3c)', 'diag.test.js'],
   ['Integritas build (versi, tab, aset, sintaks)', 'static.test.js']
 ];
 

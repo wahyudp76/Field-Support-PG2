@@ -44,6 +44,15 @@ window.APP_CONFIG = {
     return '';
   },
 
+  /* ---------- Tahap 3c (prasyarat): pengukuran payload, OPS-IN ----------
+   * HANYA aktif bila URL sengaja dibuka dengan ?diag=1. Tidak disimpan,
+   * tidak mengubah kanal baca CSV, tidak mengubah data/KPI. Tujuannya
+   * mengumpulkan "bandwidth nyata per sheet" sebelum memutuskan pindah ke
+   * kanal JSON ringkas (masih butuh salinan + uji A/B + keputusan pemilik). */
+  diagFromQuery: function (search) {
+    return /(?:^|[?&])diag=1(?:&|$)/.test(String(search || ''));
+  },
+
   // Cakupan bawaan grafik "Trend Jumlah Unit Terpasang" (kolom pada sheet Trend Terpasang).
   // 'Total' = seluruh unit terpasang (BANANA/GUAVA ikut). Sebelumnya 'AW08-AW15' membuat kartu
   // menampilkan 0 saat semua unit berada di BANANA/GUAVA.

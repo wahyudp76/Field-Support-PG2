@@ -15,6 +15,9 @@
    * Aturan murni ada di config.autoSyncFromQuery / autoSyncGate (diuji offline). */
   const OPTIN_AUTO_MS = APP_CONFIG.autoSyncFromQuery ? APP_CONFIG.autoSyncFromQuery(location.search) : 0;
   if (OPTIN_AUTO_MS) APP_CONFIG.autoRefreshMs = OPTIN_AUTO_MS;
+  /* Tahap 3c (prasyarat): ?diag=1 hanya mencatat ukuran unduhan ke konsol.
+   * Tidak ada perubahan URL baca, parsing, KPI, cache, atau izin spreadsheet. */
+  const DIAG_ON = APP_CONFIG.diagFromQuery ? APP_CONFIG.diagFromQuery(location.search) : false;
   const PAGE_SIZES = [25, 50, 100, 250, 'Semua'];
   const PALETTE = ['#64748b', '#6b94c2', '#5f9f78', '#b8893a', '#b25454', '#7a6a99', '#5b9aa0', '#94a3b8', '#8fb0d0', '#9cc3a8', '#d4b06a', '#c98585', '#a797c2', '#475569']; // abu dominan + warna lembut
   // Peta warna cerah lama → versi lembut (tema abu-abu santai)
@@ -285,6 +288,11 @@
     try {
       const snap = snapshotTrend(!!manual);
       const d = await DataLayer.fetchAll();
+      if (DIAG_ON && DataLayer.diagReport) {
+        const rep = DataLayer.diagReport();
+        console.info('[diag] Payload gviz: ' + rep.total + ' byte / ' + rep.sheets + ' unduhan (?diag=1)');
+        if (console.table) console.table(rep.rows);
+      }
       onData(d);
       snap.then(j => { if (j && j.ok && (j.changed || !(RAW.trend && RAW.trend.rows.length))) return DataLayer.fetchSheet('trend').then(t => { if (t && !t.error) { t.stale = false; RAW.trend = t; renderTrendAll(); } }); }).catch(() => {});
       if (!onData.failed) { saveCache(d); lastSyncAt = Date.now(); }

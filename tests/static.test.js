@@ -22,7 +22,7 @@ const exists = p => fs.existsSync(path.join(ROOT, p));
 
 console.log('\n== 1. Sintaks seluruh JavaScript ==');
 ['assets/js/config.js', 'assets/js/data.js', 'assets/js/edit.js', 'assets/js/app.js', 'sw.js',
- 'tests/data.test.js', 'tests/contract.test.js', 'tests/fetch-priority.test.js', 'tests/autosync.test.js', 'tests/writeback.test.js', 'tests/pemeliharaan.test.js', 'tests/static.test.js', 'tests/run-all.js'].forEach(f => {
+ 'tests/data.test.js', 'tests/contract.test.js', 'tests/fetch-priority.test.js', 'tests/autosync.test.js', 'tests/writeback.test.js', 'tests/pemeliharaan.test.js', 'tests/diag.test.js', 'tests/static.test.js', 'tests/run-all.js'].forEach(f => {
   let err = null;
   try { cp.execFileSync(process.execPath, ['--check', path.join(ROOT, f)], { stdio: 'pipe' }); } catch (e) { err = String(e.stderr || e.message); }
   ok(!err, f + ' lolos node --check', err);
@@ -91,6 +91,20 @@ ok(/Cannot read properties of null/.test(read('docs/PANDUAN-APPS-SCRIPT-2026-12-
   'panduan memuat troubleshooting error getActiveSpreadsheet null');
 ok(/kolom bertipe|typed column|menetapkan format nomor/.test(read('docs/PANDUAN-APPS-SCRIPT-2026-12-13.md')),
   'panduan memuat troubleshooting kolom bertipe / format ditolak');
+
+console.log('\n== 6. CI/CD & prasyarat 3c ==');
+const wf = read('.github/workflows/pages.yml');
+ok(/actions\/checkout@v7/.test(wf) && /actions\/configure-pages@v6/.test(wf) &&
+   /actions\/upload-pages-artifact@v5/.test(wf) && /actions\/deploy-pages@v5/.test(wf),
+  'workflow Pages memakai aksi native Node 24 (tanpa warning Node 20)');
+ok(/include-hidden-files:\s*true/.test(wf), '.nojekyll tetap ikut ter-upload');
+ok(exists('.nojekyll'), 'berkas .nojekyll ada di repo');
+ok(/diagFromQuery/.test(read('assets/js/config.js')) && /diagFromQuery\(location\.search\)/.test(read('assets/js/app.js')),
+  'diagnostik payload ?diag=1 terpasang di config & app');
+ok(/diag\.rows\.push/.test(read('assets/js/data.js')) && /function diagReport/.test(read('assets/js/data.js')),
+  'data.js mengukur byte tanpa mengubah parser CSV');
+ok(!/tqx=out:json/.test(read('assets/js/config.js')) && !/tqx=out:json/.test(read('assets/js/data.js')),
+  'kanal baca DEFAULT tetap gviz CSV (belum pindah JSON)');
 
 console.log('\n================ HASIL STATIS: ' + pass + ' lulus, ' + fail + ' gagal ================');
 if (fail) process.exit(1);
