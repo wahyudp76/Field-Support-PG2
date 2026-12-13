@@ -84,6 +84,11 @@ ok(!/defaultFilters:\s*\{\s*Wil:\s*\['AW08'/.test(appJs), 'Detail TIDAK lagi mem
 ok(/defaultFilters:\s*\{\s*PG:\s*\['PG2'\]/.test(appJs), 'Sumber Air tetap berfilter bawaan PG2');
 ok(exists('apps-script/PEMELIHARAAN-DATA-2026-12-13.gs') && exists('docs/PANDUAN-APPS-SCRIPT-2026-12-13.md'),
   'berkas pemeliharaan Apps Script & panduan pemasangan tersedia');
+const pemGs = read('apps-script/PEMELIHARAAN-DATA-2026-12-13.gs');
+ok(/function pem_ss_/.test(pemGs) && /openById\(PEM_SPREADSHEET_ID\)/.test(pemGs),
+  'skrip pemeliharaan aman untuk project Apps Script standalone');
+ok(/Cannot read properties of null/.test(read('docs/PANDUAN-APPS-SCRIPT-2026-12-13.md')),
+  'panduan memuat troubleshooting error getActiveSpreadsheet null');
 
 console.log('\n================ HASIL STATIS: ' + pass + ' lulus, ' + fail + ' gagal ================');
 if (fail) process.exit(1);

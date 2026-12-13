@@ -27,7 +27,7 @@ Tujuan: menjalankan improvement **satu per satu**, tiap tahap diverifikasi sebel
 
 ## Yang sudah disiapkan pada Tahap 1
 
-- `tests/run-all.js` — satu perintah untuk seluruh suite (saat ini 7 suite / **345 pemeriksaan, 0 gagal**).
+- `tests/run-all.js` — satu perintah untuk seluruh suite (saat ini 7 suite / **363 pemeriksaan, 0 gagal**).
 - `tests/static.test.js` — sintaks JS, keselarasan versi aset/service worker, kelengkapan aset & ikon, keselarasan tab ↔ view ↔ shortcut manifest, regresi AUD-09/10/11/16.
 - `tests/contract.test.js` + `tests/fixtures/headers.json` — sidik jari header 12 sheet: `mustCols`, `keyHeader`, `endHeader`, penanda blok `Unit Pendukung`, dan kolom yang dipakai KPI/filter/grafik. Ini pencegah kelas bug AUD-01 (salah cakupan kolom) dan AUD-04 (sheet salah terbaca diam-diam).
 - Tripwire kebijakan: tes **akan gagal** bila `autoRefreshMs`, `trendDefaultScope`, `dripCommodities`, domain `Pompa`, atau versi aset berubah tanpa pembaruan tes → perubahan perilaku tidak bisa lolos diam-diam.
@@ -93,7 +93,7 @@ Keduanya dicatat di sini agar tidak hilang, tanpa mengubah perilaku aplikasi har
 **Yang sudah selesai**
 - `docs/KUALITAS-DATA-2026-12-13.md` — audit kualitas isian **read-only** pada spreadsheet produksi: 7 koordinat kosong (4 PG2 + 2 PG3 + 1 PG1), 1 baris tanggal trend berformat `m/d/yyyy`, 132 `Mesin.Komoditi` kosong yang ternyata 130 `Standby` + 2 `Rusak`, spasi pada `Keterangan Ukur`, serta konfirmasi nilai yang sengaja dibiarkan.
 - `docs/UJI-TULIS-BALIK-2026-12-13.md` — protokol lengkap uji 7 aksi tulis + `verify`/`ping`/`snapshot` pada **salinan**, termasuk cara mengisolasi baca & tulis lewat `localStorage` tanpa mengubah repo, matriks skenario, dan langkah kembali ke produksi.
-- `tests/writeback.test.js` — 53 pemeriksaan **dry-run**: `Code.gs` dijalankan di `vm` dengan layanan Apps Script tiruan; handler penulis diganti spy. Terbukti PIN salah/belum diatur/tanpa field `pin` → **nol penulisan**, aksi benar → tepat satu handler, serta keselarasan nama sheet, header log, daftar aksi, `LockService`, dan bentuk POST.
+- `tests/writeback.test.js` — 70 pemeriksaan **dry-run**: `Code.gs` dijalankan di `vm` dengan layanan Apps Script tiruan; handler penulis diganti spy. Terbukti PIN salah/belum diatur/tanpa field `pin` → **nol penulisan**, aksi benar → tepat satu handler, serta keselarasan nama sheet, header log, daftar aksi, `LockService`, dan bentuk POST.
 
 **Yang sengaja TIDAK dilakukan**
 - Tidak ada sel produksi yang ditulis, tidak ada salinan spreadsheet yang dibuat, tidak ada deployment Apps Script uji, tidak ada PIN uji, dan tidak ada tombol tulis yang ditekan. Sandbox ini tidak punya browser maupun akses deploy Apps Script.
@@ -110,7 +110,7 @@ Sesuai arahan pemilik: **"yang berkaitan dengan appscript share saja kode nya sa
 - `apps-script/PEMELIHARAAN-DATA-2026-12-13.gs` — **baru**, berisi fungsi manual & idempoten: `pem_periksaKontrak()`, `pem_daftarKoordinatKosong()`, `pem_ringkasanPompa()` (read-only), `pem_rapikanTanggalTrend()` dan `pem_rapikanSpasiKeteranganUkur()` (menulis hanya kolom A Trend / kolom P Sumber Air), serta `pem_panduan()`.
 - `docs/PANDUAN-APPS-SCRIPT-2026-12-13.md` — cara pasang, deploy Web App, Script Properties `PIN`, `?action=ping`, urutan eksekusi, dan tabel gejala gagal.
 - Aman secara scope: semua global berawalan `pem_`, tidak ada `doGet`/`doPost`/trigger, tidak ada auto-run. Dicek `tests/writeback.test.js` §7.
-- Skrip pemeliharaan juga diuji fungsional oleh `tests/pemeliharaan.test.js` (23 pemeriksaan, spreadsheet tiruan): terbukti hanya kolom A Trend / kolom P Sumber Air yang ditulis, konversi `11/28/2026 → 2026-11-28` tidak menggeser hari, `Pompa=nanas/pisang` tidak tersentuh, fungsi read-only nol penulisan, dan semua fungsi idempoten.
+- Skrip pemeliharaan juga diuji fungsional oleh `tests/pemeliharaan.test.js` (34 pemeriksaan, spreadsheet tiruan + simulasi project standalone): terbukti hanya kolom A Trend / kolom P Sumber Air yang ditulis, konversi `11/28/2026 → 2026-11-28` tidak menggeser hari, `Pompa=nanas/pisang` tidak tersentuh, fungsi read-only nol penulisan, dan semua fungsi idempoten.
 - **Tidak ada** deployment, perubahan Script Properties, atau eksekusi fungsi Apps Script dari sesi ini.
 
 **Dilanjutkan & di-commit di repo ("sisanya")**
@@ -125,6 +125,8 @@ Sesuai arahan pemilik: **"yang berkaitan dengan appscript share saja kode nya sa
 Pemilik membagikan URL Web App yang **sudah ada** di `writeApi.url`. Pemeriksaan **read-only** (`GET ?action=ping` + konektor Google Sheets) mencatat: `version:17`, `pinSet:true`, `sheetDetail:true`, terikat ke `Draft Dashboard` (**produksi**), dan data produksi masih sama seperti audit awal (`A2` Trend `11/28/2026`, `" Ukur "` 206 / `" Belum Ukur "` 9, 22 Detail, 188 log). Rincian: **`docs/VERIFIKASI-DEPLOY-2026-12-13.md`**.
 
 Tidak ada POST, `snapshot`, penulisan sheet, perubahan `Script Properties`, eksekusi `.gs`, maupun perubahan aset runtime — karena itu versi `?v=85` / `fs-pg2-v85` **tidak dinaikkan**. Tahap 4 tetap 🔄 sebagian: uji tulis nyata masih menunggu salinan + deployment terpisah + PIN uji.
+
+**Perbaikan handoff 13-12-2026:** pemilik melaporkan `TypeError: Cannot read properties of null (reading 'getSheetByName')` saat menjalankan `pem_rapikanTanggalTrend()` dari project Apps Script **standalone**. Skrip `PEMELIHARAAN-DATA-2026-12-13.gs` diperbarui dengan `pem_ss_()` → `getActiveSpreadsheet() || openById(PEM_SPREADSHEET_ID)`; `pem_periksaKontrak()` kini melaporkan `sumberSpreadsheet`. Audit read-only memastikan tidak ada sel produksi yang berubah. Rincian: `docs/VERIFIKASI-DEPLOY-2026-12-13.md` §7 + `docs/PANDUAN-APPS-SCRIPT-2026-12-13.md` §F. Pemilik perlu **salin ulang** berkas ke `Pemeliharaan.gs`.
 
 ## Cara verifikasi tiap tahap
 

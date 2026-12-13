@@ -5,9 +5,10 @@ Kode yang perlu ditempel ke Apps Script beserta cara deploy Web App, `PIN`, dan 
 
 Status per **13-12-2026 03:57 UTC** (pembaruan: `docs/VERIFIKASI-DEPLOY-2026-12-13.md`):
 
-- ✅ Kontrak tulis-balik sudah diuji **offline** (`tests/writeback.test.js`, 65 pemeriksaan).
+- ✅ Kontrak tulis-balik sudah diuji **offline** (`tests/writeback.test.js`, 70 pemeriksaan).
 - ✅ Kualitas isian sudah diaudit **read-only**, lalu diaudit ulang dengan hasil yang sama (`docs/KUALITAS-DATA-2026-12-13.md`).
 - ✅ Deployment **produksi** v17 terverifikasi lewat `?action=ping`: `pinSet:true`, `info.spreadsheet: "Draft Dashboard"`, `sheetDetail:true`. **Ini bukan deployment uji.**
+- ✅ Skrip pemeliharaan diperbarui untuk project Apps Script **standalone** (fallback `openById`); pemilik perlu **salin ulang** `Pemeliharaan.gs` sebelum menjalankan fungsi penulis.
 - ❌ **Belum ada** salinan spreadsheet, deployment Apps Script uji, PIN uji, atau satu pun tombol tulis yang ditekan. `list_spreadsheets` + pencarian `FS PG2` pada konektor Sheets mengembalikan 0 hasil.
 - ❌ Spreadsheet produksi **tidak pernah ditulis** dari sesi ini.
 

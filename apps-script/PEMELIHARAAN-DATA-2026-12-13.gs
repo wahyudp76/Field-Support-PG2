@@ -14,10 +14,20 @@
  *      atau jalankan lebih dulu pada SALINAN spreadsheet.
  *   4. Semua fungsi IDEMPOTEN: aman dijalankan ulang. Fungsi yang hanya
  *      membaca ditandai "(read-only)".
+ *   5. Project bisa TERIKAT ke spreadsheet ATAU STANDALONE (dibuka lewat
+ *      script.google.com, bukan dari menu Extensions spreadsheet).
+ *      getActiveSpreadsheet() mengembalikan null pada project standalone →
+ *      error "Cannot read properties of null (reading 'getSheetByName')".
+ *      Semua fungsi kini lewat pem_ss_(): getActiveSpreadsheet() ||
+ *      openById(PEM_SPREADSHEET_ID), meniru Code.gs. Fallback menunjuk ke
+ *      spreadsheet PRODUKSI "Draft Dashboard". Untuk uji pada SALINAN:
+ *      buka Extensions → Apps Script DARI SALINAN, atau ubah
+ *      PEM_SPREADSHEET_ID di berkas yang Anda tempel ke ID salinan.
  *
  *  Cara pakai: Extensions → Apps Script → tambah berkas (+ → Script) →
  *  tempel seluruh isi ini → Simpan → pilih fungsi di dropdown → Run →
  *  izinkan → lihat hasil di Execution log (Logger.log).
+ *  Jalankan pem_periksaKontrak() lebih dulu dan cek `sumberSpreadsheet`.
  *
  *  Temuan yang ditangani: docs/KUALITAS-DATA-2026-12-13.md
  * =====================================================================
@@ -26,10 +36,24 @@
 var PEM_TREND_SHEET = 'Trend Terpasang';
 var PEM_SUMBER_SHEET = 'Sumber Air';
 var PEM_DATE_FMT = 'yyyy-mm-dd';
+var PEM_SPREADSHEET_ID = '1WbGTDqC0Anh6O54twsJfiBiWcTri7FHyQjXIFrOoLz4'; // fallback; identik dengan SPREADSHEET_ID di Code.gs
+
+/**
+ * Ambil spreadsheet dengan aman, baik project terikat maupun standalone.
+ * Jangan pernah memanggil .getSheetByName() langsung pada hasil
+ * getActiveSpreadsheet(): pada project standalone hasilnya null.
+ */
+function pem_ss_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (ss) return { ss: ss, sumber: 'terikat', nama: ss.getName() };
+  if (!PEM_SPREADSHEET_ID) throw new Error('Project Apps Script tidak terikat ke spreadsheet dan PEM_SPREADSHEET_ID kosong');
+  ss = SpreadsheetApp.openById(PEM_SPREADSHEET_ID);
+  return { ss: ss, sumber: 'openById', nama: ss.getName() };
+}
 
 /** (read-only) Daftar baris Sumber Air yang belum punya koordinat. Tidak menulis apa pun. */
 function pem_daftarKoordinatKosong() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ss = pem_ss_().ss;
   var sh = ss.getSheetByName(PEM_SUMBER_SHEET);
   if (!sh) throw new Error('Sheet "' + PEM_SUMBER_SHEET + '" tidak ditemukan');
   var last = sh.getLastRow();
@@ -46,11 +70,14 @@ function pem_daftarKoordinatKosong() {
 
 /** (read-only) Cek kontrak sheet & PIN sebelum deploy/uji Code.gs. Tidak menulis apa pun. */
 function pem_periksaKontrak() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ref = pem_ss_(), ss = ref.ss;
   var perlu = ['Detail Terpasang', 'Sumber Air', 'Mesin', 'Irrigator', 'Pipa',
                'Unit Pendukung', 'Pompa Sumur', 'Trend Terpasang',
                'Log Perpindahan', 'Log Pompa Sumur', 'Master lokasi'];
-  var hasil = { spreadsheet: ss.getName(), hilang: [], header: {}, pinTerpasang: false };
+  var hasil = { spreadsheet: ref.nama, sumberSpreadsheet: ref.sumber, hilang: [], header: {}, pinTerpasang: false };
+  if (ref.sumber === 'openById') {
+    Logger.log('[pem] PERHATIAN: project standalone → fallback openById ke produksi. Untuk uji salinan, buka script dari salinan atau ubah PEM_SPREADSHEET_ID.');
+  }
   perlu.forEach(function (n) { if (!ss.getSheetByName(n)) hasil.hilang.push(n); });
   [['Detail Terpasang', 'Kode Air'], ['Sumber Air', 'Kode Baru'], ['Trend Terpasang', 'Tanggal']].forEach(function (p) {
     var sh = ss.getSheetByName(p[0]);
@@ -68,7 +95,7 @@ function pem_periksaKontrak() {
  *  Menangani satu baris warisan "11/28/2026" (A2) sekaligus mencegah format campur di masa depan.
  *  Hanya kolom A yang disentuh; kolom Total/Wilayah/Sumber/Waktu Catat tidak diubah. */
 function pem_rapikanTanggalTrend() {
-  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(PEM_TREND_SHEET);
+  var sh = pem_ss_().ss.getSheetByName(PEM_TREND_SHEET);
   if (!sh) throw new Error('Sheet "' + PEM_TREND_SHEET + '" tidak ditemukan');
   var last = sh.getLastRow();
   if (last < 2) return { ok: true, diubah: 0, catatan: 'belum ada baris data' };
@@ -101,7 +128,7 @@ function pem_rapikanTanggalTrend() {
  *  di spreadsheet masih bisa terganggu oleh " Ukur " / " Belum Ukur ".
  *  HANYA kolom P yang ditulis; kolom lain tidak disentuh. */
 function pem_rapikanSpasiKeteranganUkur() {
-  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(PEM_SUMBER_SHEET);
+  var sh = pem_ss_().ss.getSheetByName(PEM_SUMBER_SHEET);
   if (!sh) throw new Error('Sheet "' + PEM_SUMBER_SHEET + '" tidak ditemukan');
   var hdr = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(function (x) { return String(x).trim(); });
   var c = hdr.indexOf('Keterangan Ukur');
@@ -125,7 +152,7 @@ function pem_rapikanSpasiKeteranganUkur() {
 /** (read-only) Ringkasan nilai kolom Pompa — untuk memastikan keputusan pemilik
  *  (nanas/pisang sengaja dibiarkan) tidak berubah tanpa sengaja. */
 function pem_ringkasanPompa() {
-  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(PEM_SUMBER_SHEET);
+  var sh = pem_ss_().ss.getSheetByName(PEM_SUMBER_SHEET);
   if (!sh) throw new Error('Sheet "' + PEM_SUMBER_SHEET + '" tidak ditemukan');
   var hdr = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(function (x) { return String(x).trim(); });
   var c = hdr.indexOf('Pompa');
@@ -141,13 +168,14 @@ function pem_ringkasanPompa() {
 /** (read-only) Urutan yang dianjurkan. Tidak menjalankan apa pun secara otomatis. */
 function pem_panduan() {
   var t = [
-    '1. pem_periksaKontrak()                  → pastikan sheet & PIN ada',
+    '1. pem_periksaKontrak()                  → pastikan sheet & PIN ada; cek sumberSpreadsheet',
     '2. pem_daftarKoordinatKosong()           → catat kode yang perlu diisi J/K',
     '3. pem_ringkasanPompa()                  → catat kondisi awal',
     '4. pem_rapikanTanggalTrend()             → samakan format tanggal (1 sel A2)',
     '5. pem_rapikanSpasiKeteranganUkur()      → pangkas spasi (opsional)',
     '6. pem_ringkasanPompa() / pem_daftarKoordinatKosong() → verifikasi ulang',
-    'Catatan: jalankan pada SALINAN lebih dulu. Jangan mengubah Code.gs di berkas ini.'
+    'Catatan: jalankan pada SALINAN lebih dulu. Jangan mengubah Code.gs di berkas ini.',
+    'Bila error "Cannot read properties of null": salin ulang berkas TERBARU yang memakai pem_ss_().'
   ].join('\n');
   Logger.log('[pem] Panduan:\n' + t);
   return t;
