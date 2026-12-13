@@ -1,6 +1,9 @@
 # Protokol uji tombol tulis-balik — Tahap 4 (13 Desember 2026)
 
-Dokumen ini adalah **prosedur yang harus dijalankan pemilik pada SALINAN spreadsheet**, bukan hasil eksekusi. Sampai dokumen ini ditulis:
+Dokumen ini adalah **prosedur yang harus dijalankan pemilik pada SALINAN spreadsheet**, bukan hasil eksekusi.
+Kode yang perlu ditempel ke Apps Script beserta cara deploy Web App, `PIN`, dan `?action=ping` kini ada di **`docs/PANDUAN-APPS-SCRIPT-2026-12-13.md`** + **`apps-script/PEMELIHARAAN-DATA-2026-12-13.gs`** (diserahkan ke pemilik, tidak dipasang dari sesi ini).
+
+Sampai dokumen ini ditulis:
 
 - ✅ Kontrak tulis-balik sudah diuji **offline** (`tests/writeback.test.js`, 53 pemeriksaan).
 - ✅ Kualitas isian sudah diaudit **read-only** (`docs/KUALITAS-DATA-2026-12-13.md`).

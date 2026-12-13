@@ -10,7 +10,7 @@ Dashboard web interaktif (PWA) untuk memonitor operasional irigasi PG 2. Data **
 | Tab | Isi |
 |---|---|
 | 📊 Overview | 7 kartu KPI (lapangan + peralatan/armada), grafik wilayah / engine / sumber air / status irrigator, ranking wilayah, trend, timeline pemasangan, kondisi peralatan, resume pipa & unit pendukung |
-| 🚜 Detail Terpasang | Satu baris = satu titik irigasi (engine [+ irrigator] + sumber air), tren pemasangan, serta tombol Pasang / Pindah / Tarik / Tukar Unit |
+| 🚜 Detail Terpasang | Satu baris = satu titik irigasi (engine [+ irrigator] + sumber air), tren pemasangan, serta tombol Pasang / Pindah / Tarik / Tukar Unit. **Semua wilayah tampil tanpa filter bawaan**; filter `Wil` tetap tersedia |
 | 🌊 Sumber Air | Inventaris lebung/reservoir & deep well seluruh PG (default PG2), volume real & potensi (m³), status pengukuran & pompa |
 | 🛢️ Sumur Bor | Catatan maintenance & komponen pompa sumur bor per lokasi (sheet `Pompa Sumur`), komponen bekas/repair, umur maintenance |
 | ⚙️ Mesin | Inventaris engine + kondisi komponen (A/B/C), komponen paling sering bermasalah, status & hasil inspeksi |
@@ -196,4 +196,5 @@ Di panel detail unit terpasang → **🔁 Tukar Unit**. Dua mode: *Tukar dengan 
 - `Code.gs` yang aktif saat ini adalah **v17** (header di atas menyebut versi lama sebagai catatan historis kebutuhan tiap fitur).
 - Peningkatan selanjutnya dijalankan bertahap dengan batas aman dan daftar verifikasi: **`docs/RENCANA-IMPROVEMENT-2026-12-12.md`**.
 - Audit kualitas isian spreadsheet (read-only, 13-12-2026): **`docs/KUALITAS-DATA-2026-12-13.md`**; protokol uji tombol tulis-balik pada **salinan**: **`docs/UJI-TULIS-BALIK-2026-12-13.md`**. Keduanya tidak mengubah data produksi.
+- Kode Apps Script siap tempel: **`apps-script/Code.gs`** (Web App penulis v17) dan **`apps-script/PEMELIHARAAN-DATA-2026-12-13.gs`** (pemeliharaan data, manual & idempoten). Cara pasang, deploy, dan verifikasi: **`docs/PANDUAN-APPS-SCRIPT-2026-12-13.md`**. Pemasangan dilakukan pemilik; repo tidak menyimpan PIN.
 - Peningkatan Tahap 1–3b (dokumentasi + tes, aksesibilitas, prioritas unduh, auto-sync ops-in) dikirim ke `main` melalui **PR #2**: https://github.com/wahyudp76/Field-Support-PG2/pull/2 (status & riwayat merge lihat di tautan tersebut).

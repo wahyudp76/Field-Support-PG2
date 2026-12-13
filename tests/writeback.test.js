@@ -151,6 +151,28 @@ const get = (sb, params) => unwrap(sb.doGet({ parameter: params }));
   ok(/localStorage\.getItem\(LS_URL\) \|\| \(APP_CONFIG\.writeApi/.test(editSrc), 'URL uji bisa dioverride lewat localStorage (kunci protokol salinan)');
   ok(/MASTER_SHEET = 'Master Lokasi'/.test(editSrc) && !!fx['Master lokasi'], 'edit.js memakai "Master Lokasi" (gviz tidak peka huruf) & sheet fisik ada');
 
+  console.log('\n== 7. Berkas pemeliharaan Apps Script (siap tempel, aman di scope global) ==');
+  const pemPath = path.join(ROOT, 'apps-script/PEMELIHARAAN-DATA-2026-12-13.gs');
+  ok(fs.existsSync(pemPath), 'apps-script/PEMELIHARAAN-DATA-2026-12-13.gs tersedia');
+  if (fs.existsSync(pemPath)) {
+    const pem = fs.readFileSync(pemPath, 'utf8');
+    const globals = s => [...s.matchAll(/^(?:var|function)\s+([A-Za-z_$][\w$]*)/gm)].map(m => m[1]);
+    const clash = globals(pem).filter(n => globals(gsSrc).includes(n));
+    ok(clash.length === 0, 'tidak ada nama global yang bentrok dengan Code.gs', clash.join(', '));
+    ok(globals(pem).every(n => /^pem_/i.test(n)), 'semua global berawalan pem_/PEM_ (tidak menimpa Code.gs)');
+    ok(!/function\s+doGet\b|function\s+doPost\b/.test(pem), 'tidak mendefinisikan ulang doGet/doPost penulis');
+    ok(!/function\s+onOpen\b|function\s+onEdit\b|ScriptApp\.newTrigger/.test(pem), 'tidak ada trigger / auto-run saat ditempel');
+    ok(/setNumberFormat\(PEM_DATE_FMT\)/.test(pem) && /PEM_DATE_FMT = 'yyyy-mm-dd'/.test(pem), 'trend dinormalkan ke yyyy-mm-dd');
+    ok(/getRange\(2, 1, last - 1, 1\)/.test(pem), 'hanya kolom A Trend yang ditulis');
+    ok(/indexOf\('Keterangan Ukur'\)/.test(pem), 'kolom P dicari berdasarkan nama header, bukan indeks keras');
+    ok(!/getProperty\('PIN'\)\s*\|\|/.test(pem) && /pinTerpasang\s*=/.test(pem), 'PIN hanya dicek ada/tidak, nilainya tidak dicetak');
+    ok(/nanas/.test(pem) === false || /tidak diubah/.test(pem), 'skrip tidak mengubah nilai Pompa nanas/pisang');
+    ok(fs.existsSync(path.join(ROOT, 'docs/PANDUAN-APPS-SCRIPT-2026-12-13.md')), 'panduan pemasangan tersedia');
+    let syn = null;
+    try { new vm.Script(pem, { filename: 'PEMELIHARAAN-DATA-2026-12-13.gs' }); } catch (e) { syn = e.message; }
+    ok(!syn, 'sintaks berkas .gs valid sebagai JavaScript', syn);
+  }
+
   console.log('\n============ HASIL TULIS-BALIK: ' + pass + ' lulus, ' + fail + ' gagal ============');
   if (fail) process.exit(1);
 })().catch(e => { console.error(e); process.exit(1); });

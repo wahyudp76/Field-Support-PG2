@@ -22,7 +22,7 @@ const exists = p => fs.existsSync(path.join(ROOT, p));
 
 console.log('\n== 1. Sintaks seluruh JavaScript ==');
 ['assets/js/config.js', 'assets/js/data.js', 'assets/js/edit.js', 'assets/js/app.js', 'sw.js',
- 'tests/data.test.js', 'tests/contract.test.js', 'tests/fetch-priority.test.js', 'tests/autosync.test.js', 'tests/writeback.test.js', 'tests/static.test.js', 'tests/run-all.js'].forEach(f => {
+ 'tests/data.test.js', 'tests/contract.test.js', 'tests/fetch-priority.test.js', 'tests/autosync.test.js', 'tests/writeback.test.js', 'tests/pemeliharaan.test.js', 'tests/static.test.js', 'tests/run-all.js'].forEach(f => {
   let err = null;
   try { cp.execFileSync(process.execPath, ['--check', path.join(ROOT, f)], { stdio: 'pipe' }); } catch (e) { err = String(e.stderr || e.message); }
   ok(!err, f + ' lolos node --check', err);
@@ -79,6 +79,11 @@ ok(/fetchPriority:\s*\{/.test(read('assets/js/config.js')), 'config.fetchPriorit
 ok(/opts\.priority\s*=\s*priority/.test(read('assets/js/data.js')), 'data.js meneruskan hint priority ke fetch');
 ok(/autoSyncFromQuery:/.test(read('assets/js/config.js')) && /autoSyncGate:/.test(read('assets/js/config.js')), 'helper auto-sync ops-in tersedia (Tahap 3b)');
 ok(/autoRefreshMs:\s*0/.test(read('assets/js/config.js')), 'bawaan auto-sync TETAP nonaktif');
+const appJs = read('assets/js/app.js');
+ok(!/defaultFilters:\s*\{\s*Wil:\s*\['AW08'/.test(appJs), 'Detail TIDAK lagi memfilter AW08–AW15 sebagai bawaan (semua wilayah tampil)');
+ok(/defaultFilters:\s*\{\s*PG:\s*\['PG2'\]/.test(appJs), 'Sumber Air tetap berfilter bawaan PG2');
+ok(exists('apps-script/PEMELIHARAAN-DATA-2026-12-13.gs') && exists('docs/PANDUAN-APPS-SCRIPT-2026-12-13.md'),
+  'berkas pemeliharaan Apps Script & panduan pemasangan tersedia');
 
 console.log('\n================ HASIL STATIS: ' + pass + ' lulus, ' + fail + ' gagal ================');
 if (fail) process.exit(1);
