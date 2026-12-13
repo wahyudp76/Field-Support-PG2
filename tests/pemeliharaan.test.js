@@ -11,6 +11,8 @@
  *    - konversi tanggal 11/28/2026 → 2026-11-28 tidak menggeser hari
  *    - project STANDALONE (getActiveSpreadsheet() = null) tetap berjalan
  *      lewat fallback openById(PEM_SPREADSHEET_ID) seperti Code.gs
+ *    - kolom bertipe / sedang diedit menolak setNumberFormat, tetapi nilai
+ *      tanggal tetap tersimpan karena di-flush lebih dulu
  * ===================================================================== */
 'use strict';
 const fs = require('fs');
@@ -24,8 +26,8 @@ const fx = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/headers.js
 const pemSrc = fs.readFileSync(path.join(ROOT, 'apps-script/PEMELIHARAAN-DATA-2026-12-13.gs'), 'utf8');
 
 /* ---------- spreadsheet tiruan ---------- */
-function makeEnv(standalone) {
-  const log = { writes: [], formats: [], logs: [], openById: [] };
+function makeEnv(standalone, typedColumn) {
+  const log = { writes: [], formats: [], logs: [], openById: [], flushes: 0 };
   const row = (n, fill) => Array.from({ length: n }, (_, i) => (fill && fill[i]) || '');
 
   const trend = [fx['Trend Terpasang'].slice()];
@@ -81,14 +83,21 @@ function makeEnv(standalone) {
     SpreadsheetApp: {
       getActiveSpreadsheet: () => standalone ? null : bound,
       openById: id => { log.openById.push(id); return fallback; },
-      flush: () => {}
+      flush: () => {
+        log.flushes++;
+        // Sheets menolak format pada kolom bertipe saat perubahan diterapkan,
+        // bukan saat setNumberFormat dipanggil → error muncul di flush ke-2.
+        if (typedColumn && log.flushes === 2) {
+          throw new Error("You can't set the number format of cells in a typed column");
+        }
+      }
     },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k === 'PIN' ? 'RAHASIA' : null) }) },
     Logger: { log: m => log.logs.push(String(m)) }
   };
   vm.createContext(sb);
   vm.runInContext(pemSrc, sb, { filename: 'PEMELIHARAAN-DATA-2026-12-13.gs' });
-  return { sb, log, sheets, trend, sumber, standalone: !!standalone };
+  return { sb, log, sheets, trend, sumber, standalone: !!standalone, typedColumn: !!typedColumn };
 }
 const isDate = v => Object.prototype.toString.call(v) === '[object Date]';
 
@@ -159,6 +168,18 @@ const isDate = v => Object.prototype.toString.call(v) === '[object Date]';
   ok(rStandalone && rStandalone.ok && rStandalone.diubah === 3, 'konversi tanggal tetap jalan lewat fallback', JSON.stringify(rStandalone));
   ok(e.log.writes.every(w => w.col === 1 && w.cols === 1), 'mode standalone tetap hanya menulis kolom A');
   ok(e.log.logs.every(t => t.indexOf('RAHASIA') < 0), 'nilai PIN tetap tidak masuk log');
+
+  console.log('\n== 6. Kolom Tanggal bertipe menolak setNumberFormat ==');
+  e = makeEnv(false, true);
+  let errTyped = null, rTyped = null;
+  try { rTyped = e.sb.pem_rapikanTanggalTrend(); } catch (ex) { errTyped = ex; }
+  ok(!errTyped, 'tidak melempar exception walau format ditolak', errTyped && errTyped.message);
+  ok(rTyped && rTyped.ok && rTyped.diubah === 3, 'nilai tanggal tetap dikonversi', JSON.stringify(rTyped));
+  ok(isDate(e.trend[1][0]), 'A2 tetap bertipe Date (nilai sudah di-flush sebelum format)');
+  ok(/dilewati/.test(rTyped.formatStatus), 'hasil melaporkan formatStatus = dilewati', rTyped.formatStatus);
+  ok(e.log.writes.length >= 1 && e.log.writes.every(w => w.col === 1 && w.cols === 1), 'setValues kolom A tetap terjadi');
+  ok(e.log.flushes >= 2, 'nilai di-flush sebelum format dicoba');
+  ok(e.log.logs.some(t => t.indexOf('PERHATIAN') >= 0 && t.indexOf('format angka') >= 0), 'log memperingatkan format dilewati');
 
   console.log('\n============ HASIL PEMELIHARAAN: ' + pass + ' lulus, ' + fail + ' gagal ============');
   if (fail) process.exit(1);

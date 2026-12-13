@@ -75,8 +75,8 @@ Nilai yang sengaja dibiarkan pemilik juga tidak disentuh: `Pompa=nanas/pisang`, 
 
 | Item | Status |
 |---|---|
-| Kontrak tulis-balik offline | ✅ `tests/writeback.test.js`, 70 pemeriksaan |
-| Fungsi pemeliharaan dry-run | ✅ `tests/pemeliharaan.test.js`, 34 pemeriksaan (termasuk simulasi standalone) |
+| Kontrak tulis-balik offline | ✅ `tests/writeback.test.js`, 73 pemeriksaan |
+| Fungsi pemeliharaan dry-run | ✅ `tests/pemeliharaan.test.js`, 41 pemeriksaan (simulasi standalone & kolom bertipe) |
 | Audit kualitas read-only | ✅ + audit ulang di dokumen ini |
 | Kode Apps Script handoff | ✅ `Code.gs` + `PEMELIHARAAN-DATA-2026-12-13.gs` + panduan |
 | Deployment produksi v17 + PIN | ✅ terverifikasi lewat `ping` |
@@ -89,7 +89,7 @@ Tahap 4 tetap **🔄 sebagian selesai**, bukan selesai. URL produksi yang sudah 
 
 ## 6. Regresi repo
 
-Regresi terakhir setelah perbaikan `pem_ss_()`: `node tests/run-all.js` → **7 suite / 363 pemeriksaan / 0 gagal**; `git diff --check` bersih. Aset runtime dashboard (`index.html`, `sw.js`, `assets/`) tetap tidak berubah, jadi versi `?v=85` / `fs-pg2-v85` tidak dinaikkan. Yang berubah hanyalah berkas handoff Apps Script, tes, dan dokumentasi.
+Regresi terakhir setelah perbaikan `pem_ss_()` + two-phase flush: `node tests/run-all.js` → **7 suite / 374 pemeriksaan / 0 gagal**; `git diff --check` bersih. Aset runtime dashboard (`index.html`, `sw.js`, `assets/`) tetap tidak berubah, jadi versi `?v=85` / `fs-pg2-v85` tidak dinaikkan. Yang berubah hanyalah berkas handoff Apps Script, tes, dan dokumentasi.
 
 ---
 
@@ -100,3 +100,13 @@ Pemilik mencoba menjalankan `pem_rapikanTanggalTrend()` dari editor Apps Script 
 Audit read-only ulang setelah insiden: `Trend Terpasang!A2` masih `11/28/2026`, `Keterangan Ukur` PG2 masih `" Ukur "` 206 / `" Belum Ukur "` 9, `Waktu Catat` 13 Des masih `2026-12-13 10:39:16` → **tidak ada sel yang berubah**, karena error terjadi sebelum akses sheet.
 
 Perbaikan (hanya kode handoff di repo, bukan deployment): `apps-script/PEMELIHARAAN-DATA-2026-12-13.gs` kini memakai `pem_ss_()` → `getActiveSpreadsheet() || openById(PEM_SPREADSHEET_ID)`, meniru `Code.gs`. `pem_periksaKontrak()` melaporkan `sumberSpreadsheet: "terikat" | "openById"` dan memberi peringatan bila fallback ke produksi dipakai. Pemilik perlu **salin ulang** berkas ke `Pemeliharaan.gs`, lalu jalankan `pem_periksaKontrak()` sebelum fungsi penulis. Langkah lengkap: `docs/PANDUAN-APPS-SCRIPT-2026-12-13.md` §F.
+
+---
+
+## 8. Insiden kedua: format angka ditolak (13-12-2026)
+
+Setelah §F ditempel, pemilik menjalankan ulang `pem_rapikanTanggalTrend()` dan mendapat `Exception: Anda tidak dapat menetapkan format nomor sel di kolom yang sedang diedit` di `Pemeliharaan.gs:120`.
+
+Pemeriksaan read-only lewat konektor Sheets: `Trend Terpasang` adalah tabel **`tb_trend`** (`table_id 1126993491`) dengan kolom `Tanggal` bertipe **`DATE`**, `Total` `DOUBLE`, `Sumber` `TEXT`, `Waktu Catat` `DATE_TIME`. Google Sheets menolak `setNumberFormat()` pada kolom bertipe tersebut. Karena `setValues()` + `setNumberFormat()` + `flush()` masih satu batch, penolakan membatalkan seluruh tulis: `A2` tetap `11/28/2026`, `" Ukur "` tetap 206 / `" Belum Ukur "` 9. **Tidak ada sel produksi yang berubah.**
+
+Perbaikan: nilai tanggal kini di-`flush()` sebelum format dicoba; `setNumberFormat` dibungkus `try/catch` dan hasilnya dilaporkan sebagai `formatStatus`. Simulasi `flush()` yang melempar error kini ada di `tests/pemeliharaan.test.js` §6 — nilai tetap tersimpan. Rincian & langkah salin ulang: `docs/PANDUAN-APPS-SCRIPT-2026-12-13.md` §G.

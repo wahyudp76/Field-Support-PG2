@@ -176,6 +176,11 @@ const get = (sb, params) => unwrap(sb.doGet({ parameter: params }));
       'tidak ada getSheetByName langsung pada hasil getActiveSpreadsheet()');
     ok((pem.match(/pem_ss_\(\)/g) || []).length >= 5, 'kelima fungsi pemeliharaan memakai helper pem_ss_');
     ok(/sumberSpreadsheet/.test(pem), 'kontrak melaporkan mode terikat / openById');
+    ok(/if \(ubah\) rng\.setValues\(vals\);\s*SpreadsheetApp\.flush\(\);/.test(pem),
+      'nilai tanggal di-flush sebelum format angka dicoba');
+    ok(/try \{[\s\S]{0,320}setNumberFormat\(PEM_DATE_FMT\)[\s\S]{0,320}\} catch/.test(pem),
+      'setNumberFormat dibungkus try/catch untuk kolom bertipe / sedang diedit');
+    ok(/formatStatus/.test(pem), 'hasil fungsi melaporkan status format');
     ok(fs.existsSync(path.join(ROOT, 'docs/PANDUAN-APPS-SCRIPT-2026-12-13.md')), 'panduan pemasangan tersedia');
     let syn = null;
     try { new vm.Script(pem, { filename: 'PEMELIHARAAN-DATA-2026-12-13.gs' }); } catch (e) { syn = e.message; }

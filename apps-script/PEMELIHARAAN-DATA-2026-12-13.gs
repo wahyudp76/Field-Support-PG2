@@ -23,6 +23,9 @@
  *      spreadsheet PRODUKSI "Draft Dashboard". Untuk uji pada SALINAN:
  *      buka Extensions → Apps Script DARI SALINAN, atau ubah
  *      PEM_SPREADSHEET_ID di berkas yang Anda tempel ke ID salinan.
+ *   6. `pem_rapikanTanggalTrend()` menyimpan nilai (flush) SEBELUM mencoba
+ *      `setNumberFormat`. Kolom `Tanggal` pada tabel `tb_trend` bertipe DATE
+ *      dan menolak format; kegagalan format kini tidak membatalkan nilai.
  *
  *  Cara pakai: Extensions → Apps Script → tambah berkas (+ → Script) →
  *  tempel seluruh isi ini → Simpan → pilih fungsi di dropdown → Run →
@@ -115,10 +118,26 @@ function pem_rapikanTanggalTrend() {
     vals[i][0] = new Date(y, mo - 1, d);           // konstruktor lokal → tidak bergeser hari
     ubah++;
   }
+  // (1) Simpan NILAI lebih dulu, terpisah dari format.
+  //     Google Sheets menolak setNumberFormat pada kolom bertipe (typed column)
+  //     / kolom yang sedang diedit; bila digabung satu batch, seluruh tulis bisa
+  //     dibatalkan. Flush di sini mengunci nilai tanggal sebelum format dicoba.
   if (ubah) rng.setValues(vals);
-  rng.setNumberFormat(PEM_DATE_FMT);
   SpreadsheetApp.flush();
-  var r = { ok: true, diubah: ubah, baris: last - 1, format: PEM_DATE_FMT };
+
+  // (2) Format tampilan opsional. tb_trend.Tanggal bertipe DATE, jadi tampilan
+  //     sudah diatur tabel; bila format ditolak, nilai di atas TETAP tersimpan.
+  var formatStatus = ubah ? 'diterapkan' : 'tidak perlu (tidak ada perubahan)';
+  if (ubah) {
+    try {
+      rng.setNumberFormat(PEM_DATE_FMT);
+      SpreadsheetApp.flush();
+    } catch (e) {
+      formatStatus = 'dilewati (kolom bertipe / sedang diedit): ' + String(e && e.message || e);
+      Logger.log('[pem] PERHATIAN: format angka tidak diterapkan → ' + formatStatus + '. Nilai tanggal tetap tersimpan.');
+    }
+  }
+  var r = { ok: true, diubah: ubah, baris: last - 1, format: PEM_DATE_FMT, formatStatus: formatStatus };
   Logger.log('[pem] Tanggal trend: ' + JSON.stringify(r));
   return r;
 }
