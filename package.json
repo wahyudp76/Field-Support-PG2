@@ -1,0 +1,13 @@
+{
+  "name": "field-support-pg2",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Dashboard PWA Field Support Irigasi PG 2 — static site + offline regression tests",
+  "scripts": {
+    "test": "node tests/run-all.js",
+    "test:ui": "node tests/ui-smoke.test.js"
+  },
+  "devDependencies": {
+    "jsdom": "^24.1.3"
+  }
+}

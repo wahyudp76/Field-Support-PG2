@@ -6,6 +6,7 @@
 'use strict';
 const cp = require('child_process');
 const path = require('path');
+const fs = require('fs');
 
 const suites = [
   ['Lapisan data (parser, normalisasi, validasi sheet)', 'data.test.js'],
@@ -15,8 +16,13 @@ const suites = [
   ['Kontrak tulis-balik (dry-run, tanpa jaringan)', 'writeback.test.js'],
   ['Pemeliharaan Apps Script (dry-run spreadsheet tiruan)', 'pemeliharaan.test.js'],
   ['Diagnostik payload ops-in (prasyarat 3c)', 'diag.test.js'],
-  ['Integritas build (versi, tab, aset, sintaks)', 'static.test.js']
+  ['Integritas build (versi, tab, aset, sintaks)', 'static.test.js'],
+  ['Regresi audit menyeluruh (helper, snapshot, CSS)', 'audit-regression.test.js']
 ];
+// Smoke UI butuh jsdom (npm i). Opsional: tetap 9 suite bila dependensi belum ada.
+if (fs.existsSync(path.join(__dirname, '..', 'node_modules', 'jsdom'))) {
+  suites.push(['Smoke UI & tombol desktop/mobile (jsdom)', 'ui-smoke.test.js']);
+}
 
 let failed = 0;
 for (const [label, file] of suites) {

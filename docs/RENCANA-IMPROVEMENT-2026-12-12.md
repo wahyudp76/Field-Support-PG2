@@ -27,7 +27,7 @@ Tujuan: menjalankan improvement **satu per satu**, tiap tahap diverifikasi sebel
 
 ## Yang sudah disiapkan pada Tahap 1
 
-- `tests/run-all.js` — satu perintah untuk seluruh suite (saat ini 8 suite / **404 pemeriksaan, 0 gagal**).
+- `tests/run-all.js` — satu perintah untuk seluruh suite (saat ini 9 suite / **438 pemeriksaan, 0 gagal**; +1 suite UI opsional bila `jsdom` terpasang).
 - `tests/static.test.js` — sintaks JS, keselarasan versi aset/service worker, kelengkapan aset & ikon, keselarasan tab ↔ view ↔ shortcut manifest, regresi AUD-09/10/11/16.
 - `tests/contract.test.js` + `tests/fixtures/headers.json` — sidik jari header 12 sheet: `mustCols`, `keyHeader`, `endHeader`, penanda blok `Unit Pendukung`, dan kolom yang dipakai KPI/filter/grafik. Ini pencegah kelas bug AUD-01 (salah cakupan kolom) dan AUD-04 (sheet salah terbaca diam-diam).
 - Tripwire kebijakan: tes **akan gagal** bila `autoRefreshMs`, `trendDefaultScope`, `dripCommodities`, domain `Pompa`, atau versi aset berubah tanpa pembaruan tes → perubahan perilaku tidak bisa lolos diam-diam.
@@ -142,7 +142,23 @@ Setelah handoff Apps Script dinyatakan **clear** oleh pemilik, pekerjaan repo di
 - kanal JSON ringkas itu sendiri dan pembatasan akses baca / autentikasi (bisa memutus PWA offline);
 - uji tulis nyata Tahap 4: salinan spreadsheet + deployment Apps Script terpisah + PIN uji.
 
-Tidak ada keputusan izin spreadsheet, tidak ada perubahan `Code.gs`, `writeApi.url`, PIN, `Script Properties`, maupun sel produksi. Karena `config.js`, `data.js`, `app.js` berubah, versi dinaikkan berbarengan: **`?v=86` ↔ `fs-pg2-v86`**. `node tests/run-all.js` → **8 suite / 404 pemeriksaan / 0 gagal**; rincian di `docs/VERIFIKASI-DEPLOY-2026-12-13.md` §9.
+Tidak ada keputusan izin spreadsheet, tidak ada perubahan `Code.gs`, `writeApi.url`, PIN, `Script Properties`, maupun sel produksi. Karena `config.js`, `data.js`, `app.js` berubah, versi dinaikkan berbarengan: **`?v=86` ↔ `fs-pg2-v86`** (saat Tahap 5). Regresi saat itu: **8 suite / 404 pemeriksaan / 0 gagal**; rincian di `docs/VERIFIKASI-DEPLOY-2026-12-13.md` §9.
+
+## Lanjutan 13-12-2026 — Tahap 6: audit menyeluruh & regresi UI (v87)
+
+Permintaan pemilik: uji kebenaran data spreadsheet ↔ web, kualitas sync, stabilitas, bug, data error/performa, audit tampilan mobile/desktop, dan pengujian tombol.
+
+**Diterapkan (repo only, tanpa menyentuh produksi):**
+- Rekonsiliasi read-only 13 KPI/agregat: **seluruhnya cocok** dengan render web `?v=86` (rincian di `docs/AUDIT-MENYELURUH-2026-12-13.md`).
+- **Bug 1:** `trendSnapshotUrl()` membaca `window.__fromCache` yang sudah di-reset `loadData()` → `src=` selalu `sync`. Sekarang penanda disimpan sebelum reset dan diteruskan lewat helper murni `APP_CONFIG.trendSnapshotSrc()`.
+- **Bug 2:** `localStorage.fs_pagesize` rusak (mis. `999`) membuat `<select>` jatuh ke 25 sementara `state[k].size` tetap 999. Sekarang `APP_CONFIG.pageSizeFromStorage()` menyaring nilai ke `[25,50,100,250,'Semua']` dan fallback menyelaraskan state.
+- `tests/audit-regression.test.js` (34 cek) + `tests/ui-smoke.test.js` (19 cek × desktop 1440 px & mobile 375 px, jsdom, semua fetch dicegat, **0 POST**).
+- `package.json` dev-only untuk `npm test` / `npm run test:ui`; `node_modules` & `package-lock.json` tetap diabaikan Git.
+- Versi aset dinaikkan karena `config.js` & `app.js` berubah: **`?v=87` ↔ `fs-pg2-v87`**.
+
+**Temuan yang sengaja TIDAK diubah tanpa keputusan pemilik:** `snapshotTrend()` masih GET `?action=snapshot` (menulis Trend) saat muat/Sync; opsi tabel `Semua` bisa merender 1.150 × 28 sel di mobile; kanal JSON/izin baca (3c); uji tulis nyata Tahap 4 (salinan + deployment terpisah + PIN uji); perluasan rentang tabel `tb_trend` yang masih `A1:O2` padahal ada 16 baris; 132 `Mesin.Komoditi` kosong, 7 koordinat kosong, spasi pada `Keterangan Ukur`, `Pompa=nanas/pisang`, dan email di log publik.
+
+Regresi: `npm test` → **9 suite / 438 pemeriksaan / 0 gagal**; `npm run test:ui` → **38 cek / 0 error / 0 warning**. Rincian: `docs/AUDIT-MENYELURUH-2026-12-13.md` + `docs/VERIFIKASI-DEPLOY-2026-12-13.md` §10.
 
 ## Cara verifikasi tiap tahap
 

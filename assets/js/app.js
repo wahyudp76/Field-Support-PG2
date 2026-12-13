@@ -19,6 +19,12 @@
    * Tidak ada perubahan URL baca, parsing, KPI, cache, atau izin spreadsheet. */
   const DIAG_ON = APP_CONFIG.diagFromQuery ? APP_CONFIG.diagFromQuery(location.search) : false;
   const PAGE_SIZES = [25, 50, 100, 250, 'Semua'];
+  const NUM_PAGE_SIZES = PAGE_SIZES.filter(x => typeof x === 'number');
+  // localStorage bisa berisi nilai lama/rusak (mis. 999). Tanpa sanitasi, <select>
+  // jatuh ke 25 sementara state tetap 999 → UI dan jumlah baris tidak cocok.
+  const pageSizeFromStorage = () => APP_CONFIG.pageSizeFromStorage
+    ? APP_CONFIG.pageSizeFromStorage(localStorage.getItem('fs_pagesize'), NUM_PAGE_SIZES)
+    : (Number(localStorage.getItem('fs_pagesize')) || 25);
   const PALETTE = ['#64748b', '#6b94c2', '#5f9f78', '#b8893a', '#b25454', '#7a6a99', '#5b9aa0', '#94a3b8', '#8fb0d0', '#9cc3a8', '#d4b06a', '#c98585', '#a797c2', '#475569']; // abu dominan + warna lembut
   // Peta warna cerah lama → versi lembut (tema abu-abu santai)
   const MONO = { '#22c55e': '#5f9f78', '#4ade80': '#5f9f78', '#16a34a': '#4c8a66', '#f59e0b': '#b8893a', '#fbbf24': '#d4b06a', '#f97316': '#c4844f', '#ef4444': '#b25454', '#f87171': '#c98585', '#dc2626': '#9b3b3b', '#38bdf8': '#6b94c2', '#0ea5e9': '#5b8bb8', '#a78bfa': '#7a6a99', '#8b5cf6': '#7a6a99', '#14b8a6': '#5b9aa0', '#6366f1': '#6b7fb8', '#ec4899': '#c27a9c', '#94a3b8': '#94a3b8', '#64748b': '#64748b', '#84cc16': '#8aa65a', '#111827': '#475569', '#374151': '#64748b' };
@@ -226,7 +232,7 @@
   const RAW = {}, state = {}, charts = {}, dirty = {}, built = {};
   let currentTab = 'overview', timer = null, loading = false;
   const newState = (k) => {
-    const st = { filters: {}, search: '', sort: null, dir: 1, page: 1, size: Number(localStorage.getItem('fs_pagesize')) || 25 };
+    const st = { filters: {}, search: '', sort: null, dir: 1, page: 1, size: pageSizeFromStorage() };
     const df = k && CONFIG[k] && CONFIG[k].defaultFilters;
     if (df && RAW[k] && !RAW[k].error) Object.entries(df).forEach(([f, vals]) => {
       if (!RAW[k].headers.includes(f)) return;
@@ -284,9 +290,12 @@
   window.loadData = async function (manual) {
     if (!manual && APP_CONFIG.autoRefreshMs && (document.hidden || editOpen())) { scheduleAuto(30000); return; }
     if (loading) return; loading = true;
-    const btn = $('refreshBtn'); btn.disabled = true; $('syncInfo').textContent = window.__fromCache ? $('syncInfo').textContent : 'Sinkron…'; $('syncDot').className = 'dot'; window.__fromCache = false;
+    // Simpan dulu penanda cache SEBELUM di-reset: sebelumnya trendSnapshotUrl()
+    // membaca window.__fromCache yang sudah false, sehingga src= selalu 'sync'.
+    const fromCache = window.__fromCache;
+    const btn = $('refreshBtn'); btn.disabled = true; $('syncInfo').textContent = fromCache ? $('syncInfo').textContent : 'Sinkron…'; $('syncDot').className = 'dot'; window.__fromCache = false;
     try {
-      const snap = snapshotTrend(!!manual);
+      const snap = snapshotTrend(!!manual, fromCache);
       const d = await DataLayer.fetchAll();
       if (DIAG_ON && DataLayer.diagReport) {
         const rep = DataLayer.diagReport();
@@ -437,9 +446,8 @@
     if (cp) { if (localStorage.getItem('fs_compact_' + k) === '0') cp.checked = false; cp.addEventListener('change', () => { localStorage.setItem('fs_compact_' + k, cp.checked ? '1' : '0'); if (state[k].sort && !viewHeaders(k).includes(state[k].sort)) state[k].sort = null; renderView(k); }); }
     const sizeSel = $(k + '-size');
     sizeSel.value = String(state[k].size === Infinity ? 'Semua' : state[k].size);
-    if (sizeSel.selectedIndex < 0) sizeSel.value = '25';
-    sizeSel.addEventListener('change', e => { const v = e.target.value; state[k].size = v === 'Semua' ? Infinity : +v; localStorage.setItem('fs_pagesize', v === 'Semua' ? 'Infinity' : v); state[k].page = 1; renderView(k); });
-    if (localStorage.getItem('fs_pagesize') === 'Infinity') state[k].size = Infinity;
+    if (sizeSel.selectedIndex < 0) { sizeSel.value = '25'; state[k].size = 25; }
+    sizeSel.addEventListener('change', e => { const v = e.target.value; state[k].size = v === 'Semua' ? Infinity : APP_CONFIG.pageSizeFromStorage(v, NUM_PAGE_SIZES); localStorage.setItem('fs_pagesize', v === 'Semua' ? 'Infinity' : v); state[k].page = 1; renderView(k); });
   }
 
   /* ---------- multi-select (checklist) ---------- */
@@ -748,10 +756,14 @@
         <div class="ov-tl-foot" id="${pfx}-tr-foot"></div>
       </div>`;
   }
-  function trendSnapshotUrl() { const u = ((localStorage.getItem('fs_write_url') || (APP_CONFIG.writeApi && APP_CONFIG.writeApi.url) || '')).trim(); return u ? u + (u.includes('?') ? '&' : '?') + 'action=snapshot&src=' + encodeURIComponent(window.__fromCache ? 'buka' : 'sync') : ''; }
+  function trendSnapshotUrl(fromCache) {
+    const u = ((localStorage.getItem('fs_write_url') || (APP_CONFIG.writeApi && APP_CONFIG.writeApi.url) || '')).trim();
+    const src = APP_CONFIG.trendSnapshotSrc ? APP_CONFIG.trendSnapshotSrc(!!fromCache) : (fromCache ? 'buka' : 'sync');
+    return u ? u + (u.includes('?') ? '&' : '?') + 'action=snapshot&src=' + encodeURIComponent(src) : '';
+  }
   // catat jumlah unit terpasang hari ini ke sheet Trend Terpasang (Apps Script; tanpa PIN, 1 baris per tanggal). Gagal → diabaikan (data lain tetap tampil)
-  async function snapshotTrend(force) {
-    const u = trendSnapshotUrl(); if (!u || !navigator.onLine) return null;
+  async function snapshotTrend(force, fromCache) {
+    const u = trendSnapshotUrl(fromCache); if (!u || !navigator.onLine) return null;
     // Setiap pemuatan halaman dulu menulis ke spreadsheet (kuota Apps Script & baris trend terus ter-update).
     // Sekarang: maksimal sekali per jam per perangkat, atau saat pengguna menekan ⟳ Sync.
     const KEY = 'fs_trend_snap_at', last = Number(localStorage.getItem(KEY) || 0);
