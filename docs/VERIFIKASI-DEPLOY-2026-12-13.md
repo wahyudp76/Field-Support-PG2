@@ -75,8 +75,8 @@ Nilai yang sengaja dibiarkan pemilik juga tidak disentuh: `Pompa=nanas/pisang`, 
 
 | Item | Status |
 |---|---|
-| Kontrak tulis-balik offline | ✅ `tests/writeback.test.js`, 65 pemeriksaan |
-| Fungsi pemeliharaan dry-run | ✅ `tests/pemeliharaan.test.js`, 23 pemeriksaan |
+| Kontrak tulis-balik offline | ✅ `tests/writeback.test.js`, 70 pemeriksaan |
+| Fungsi pemeliharaan dry-run | ✅ `tests/pemeliharaan.test.js`, 34 pemeriksaan (termasuk simulasi standalone) |
 | Audit kualitas read-only | ✅ + audit ulang di dokumen ini |
 | Kode Apps Script handoff | ✅ `Code.gs` + `PEMELIHARAAN-DATA-2026-12-13.gs` + panduan |
 | Deployment produksi v17 + PIN | ✅ terverifikasi lewat `ping` |
@@ -89,4 +89,14 @@ Tahap 4 tetap **🔄 sebagian selesai**, bukan selesai. URL produksi yang sudah 
 
 ## 6. Regresi repo
 
-Perubahan yang menyertai dokumen ini hanya dokumentasi. `node tests/run-all.js` → **7 suite / 345 pemeriksaan / 0 gagal**; `git diff --check` bersih. Tidak ada aset runtime yang berubah, jadi tidak ada versi cache yang dinaikkan.
+Regresi terakhir setelah perbaikan `pem_ss_()`: `node tests/run-all.js` → **7 suite / 363 pemeriksaan / 0 gagal**; `git diff --check` bersih. Aset runtime dashboard (`index.html`, `sw.js`, `assets/`) tetap tidak berubah, jadi versi `?v=85` / `fs-pg2-v85` tidak dinaikkan. Yang berubah hanyalah berkas handoff Apps Script, tes, dan dokumentasi.
+
+---
+
+## 7. Insiden percobaan pemeliharaan (13-12-2026)
+
+Pemilik mencoba menjalankan `pem_rapikanTanggalTrend()` dari editor Apps Script di perangkat mobile. Muncul `TypeError: Cannot read properties of null (reading 'getSheetByName')` di `Pemeliharaan.gs:71`. Penyebab: project **standalone** sehingga `SpreadsheetApp.getActiveSpreadsheet()` mengembalikan `null`; versi lama skrip langsung memanggil `.getSheetByName()` pada `null`.
+
+Audit read-only ulang setelah insiden: `Trend Terpasang!A2` masih `11/28/2026`, `Keterangan Ukur` PG2 masih `" Ukur "` 206 / `" Belum Ukur "` 9, `Waktu Catat` 13 Des masih `2026-12-13 10:39:16` → **tidak ada sel yang berubah**, karena error terjadi sebelum akses sheet.
+
+Perbaikan (hanya kode handoff di repo, bukan deployment): `apps-script/PEMELIHARAAN-DATA-2026-12-13.gs` kini memakai `pem_ss_()` → `getActiveSpreadsheet() || openById(PEM_SPREADSHEET_ID)`, meniru `Code.gs`. `pem_periksaKontrak()` melaporkan `sumberSpreadsheet: "terikat" | "openById"` dan memberi peringatan bila fallback ke produksi dipakai. Pemilik perlu **salin ulang** berkas ke `Pemeliharaan.gs`, lalu jalankan `pem_periksaKontrak()` sebelum fungsi penulis. Langkah lengkap: `docs/PANDUAN-APPS-SCRIPT-2026-12-13.md` §F.

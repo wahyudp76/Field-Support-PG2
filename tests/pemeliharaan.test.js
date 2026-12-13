@@ -9,6 +9,8 @@
  *    - fungsi idempoten (dijalankan ulang → 0 perubahan)
  *    - fungsi read-only benar-benar tidak menulis
  *    - konversi tanggal 11/28/2026 → 2026-11-28 tidak menggeser hari
+ *    - project STANDALONE (getActiveSpreadsheet() = null) tetap berjalan
+ *      lewat fallback openById(PEM_SPREADSHEET_ID) seperti Code.gs
  * ===================================================================== */
 'use strict';
 const fs = require('fs');
@@ -22,8 +24,8 @@ const fx = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/headers.js
 const pemSrc = fs.readFileSync(path.join(ROOT, 'apps-script/PEMELIHARAAN-DATA-2026-12-13.gs'), 'utf8');
 
 /* ---------- spreadsheet tiruan ---------- */
-function makeEnv() {
-  const log = { writes: [], formats: [], logs: [] };
+function makeEnv(standalone) {
+  const log = { writes: [], formats: [], logs: [], openById: [] };
   const row = (n, fill) => Array.from({ length: n }, (_, i) => (fill && fill[i]) || '');
 
   const trend = [fx['Trend Terpasang'].slice()];
@@ -72,10 +74,13 @@ function makeEnv() {
       getRange: (r0, c0, nr, nc) => range(name, grid, r0, c0, nr === undefined ? 1 : nr, nc === undefined ? 1 : nc)
     };
   };
+  const bound = { getName: () => 'SALINAN UJI', getSheetByName: sheet };
+  const fallback = { getName: () => 'DRAFT DASHBOARD (fallback)', getSheetByName: sheet };
   const sb = {
     console,
     SpreadsheetApp: {
-      getActiveSpreadsheet: () => ({ getName: () => 'SALINAN UJI', getSheetByName: sheet }),
+      getActiveSpreadsheet: () => standalone ? null : bound,
+      openById: id => { log.openById.push(id); return fallback; },
       flush: () => {}
     },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k === 'PIN' ? 'RAHASIA' : null) }) },
@@ -83,7 +88,7 @@ function makeEnv() {
   };
   vm.createContext(sb);
   vm.runInContext(pemSrc, sb, { filename: 'PEMELIHARAAN-DATA-2026-12-13.gs' });
-  return { sb, log, sheets, trend, sumber };
+  return { sb, log, sheets, trend, sumber, standalone: !!standalone };
 }
 const isDate = v => Object.prototype.toString.call(v) === '[object Date]';
 
@@ -132,6 +137,28 @@ const isDate = v => Object.prototype.toString.call(v) === '[object Date]';
   ok(typeof e.sb.doGet === 'undefined' && typeof e.sb.doPost === 'undefined', 'tidak mendefinisikan doGet/doPost');
   ok(typeof e.sb.onOpen === 'undefined' && typeof e.sb.onEdit === 'undefined', 'tidak ada trigger sederhana');
   ok(typeof e.sb.pem_panduan === 'function' && e.sb.pem_panduan().indexOf('pem_periksaKontrak') >= 0, 'panduan urutan eksekusi tersedia');
+
+  console.log('\n== 5. Project standalone: getActiveSpreadsheet() = null ==');
+  e = makeEnv(false);
+  e.sb.pem_periksaKontrak();
+  ok(e.log.openById.length === 0, 'project terikat TIDAK memakai fallback openById');
+
+  e = makeEnv(true);
+  ok(e.log.openById.length === 0, 'sebelum fungsi dipanggil, fallback belum dipakai');
+  const kontrakStandalone = e.sb.pem_periksaKontrak();
+  ok(kontrakStandalone.sumberSpreadsheet === 'openById', 'kontrak melaporkan sumberSpreadsheet = openById');
+  ok(kontrakStandalone.spreadsheet === 'DRAFT DASHBOARD (fallback)', 'nama spreadsheet fallback terbaca');
+  ok(e.log.openById.length > 0 && e.log.openById.every(id => id === '1WbGTDqC0Anh6O54twsJfiBiWcTri7FHyQjXIFrOoLz4'),
+    'fallback memakai PEM_SPREADSHEET_ID produksi', JSON.stringify(e.log.openById));
+  ok(e.log.writes.length === 0 && e.log.formats.length === 0, 'pem_periksaKontrak tetap read-only pada mode standalone');
+  ok(e.log.logs.some(t => t.indexOf('PERHATIAN') >= 0), 'log memperingatkan fallback ke produksi');
+
+  let err = null, rStandalone = null;
+  try { rStandalone = e.sb.pem_rapikanTanggalTrend(); } catch (ex) { err = ex; }
+  ok(!err, 'pem_rapikanTanggalTrend TIDAK lagi melempar TypeError', err && err.message);
+  ok(rStandalone && rStandalone.ok && rStandalone.diubah === 3, 'konversi tanggal tetap jalan lewat fallback', JSON.stringify(rStandalone));
+  ok(e.log.writes.every(w => w.col === 1 && w.cols === 1), 'mode standalone tetap hanya menulis kolom A');
+  ok(e.log.logs.every(t => t.indexOf('RAHASIA') < 0), 'nilai PIN tetap tidak masuk log');
 
   console.log('\n============ HASIL PEMELIHARAAN: ' + pass + ' lulus, ' + fail + ' gagal ============');
   if (fail) process.exit(1);

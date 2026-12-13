@@ -167,6 +167,15 @@ const get = (sb, params) => unwrap(sb.doGet({ parameter: params }));
     ok(/indexOf\('Keterangan Ukur'\)/.test(pem), 'kolom P dicari berdasarkan nama header, bukan indeks keras');
     ok(!/getProperty\('PIN'\)\s*\|\|/.test(pem) && /pinTerpasang\s*=/.test(pem), 'PIN hanya dicek ada/tidak, nilainya tidak dicetak');
     ok(/nanas/.test(pem) === false || /tidak diubah/.test(pem), 'skrip tidak mengubah nilai Pompa nanas/pisang');
+    const codeId = (gsSrc.match(/var SPREADSHEET_ID = '([^']+)'/) || [])[1];
+    const pemId = (pem.match(/var PEM_SPREADSHEET_ID = '([^']+)'/) || [])[1];
+    ok(!!codeId && pemId === codeId, 'PEM_SPREADSHEET_ID identik dengan SPREADSHEET_ID di Code.gs', String(pemId));
+    ok(/function pem_ss_/.test(pem) && /getActiveSpreadsheet\(\)/.test(pem) && /openById\(PEM_SPREADSHEET_ID\)/.test(pem),
+      'helper pem_ss_ menyediakan fallback untuk project standalone');
+    ok(!/SpreadsheetApp\.getActiveSpreadsheet\(\)\.getSheetByName/.test(pem),
+      'tidak ada getSheetByName langsung pada hasil getActiveSpreadsheet()');
+    ok((pem.match(/pem_ss_\(\)/g) || []).length >= 5, 'kelima fungsi pemeliharaan memakai helper pem_ss_');
+    ok(/sumberSpreadsheet/.test(pem), 'kontrak melaporkan mode terikat / openById');
     ok(fs.existsSync(path.join(ROOT, 'docs/PANDUAN-APPS-SCRIPT-2026-12-13.md')), 'panduan pemasangan tersedia');
     let syn = null;
     try { new vm.Script(pem, { filename: 'PEMELIHARAAN-DATA-2026-12-13.gs' }); } catch (e) { syn = e.message; }
