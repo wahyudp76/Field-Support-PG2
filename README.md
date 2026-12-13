@@ -130,6 +130,7 @@ Kode Air yang dipakai lebih dari satu titik **tidak** diperingatkan (satu lebung
 
 - Ganti ID spreadsheet / nama sheet → `assets/js/config.js`
 - Ubah kolom filter, KPI, atau grafik → objek `CONFIG` di `assets/js/app.js`
+- Ubah prioritas unduh sheet besar → `fetchPriority` di `assets/js/config.js` (petunjuk untuk browser; aman dikosongkan)
 - Ubah warna / tema → variabel CSS di `assets/css/style.css` (satu tema terang; `?v=` di `index.html` dan `VERSION` di `sw.js` wajib dinaikkan berbarengan)
 - Periksa regresi sebelum push → `node tests/run-all.js`
 

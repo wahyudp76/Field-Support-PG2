@@ -10,6 +10,7 @@ const path = require('path');
 const suites = [
   ['Lapisan data (parser, normalisasi, validasi sheet)', 'data.test.js'],
   ['Kontrak sheet (header & kolom KPI)', 'contract.test.js'],
+  ['Prioritas unduh sheet (fetch tiruan)', 'fetch-priority.test.js'],
   ['Integritas build (versi, tab, aset, sintaks)', 'static.test.js']
 ];
 

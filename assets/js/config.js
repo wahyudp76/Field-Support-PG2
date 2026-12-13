@@ -15,6 +15,14 @@ window.APP_CONFIG = {
   autoRefreshMs: 0, // 0 = TANPA sinkron otomatis: data hanya dimuat saat halaman dibuka/reload dan saat tombol Sync ditekan
   pageSize: 25,
 
+  // Petunjuk prioritas unduh (HANYA hint, bukan perubahan alur data).
+  // "Sumber Air" ±1.150 baris × 28 kolom = CSV terbesar dan paling menentukan waktu
+  // muat awal. Karena itu di data.js: (1) dimulai lebih dulu, (2) dikirim dengan
+  // opsi fetch `priority:'high'`. Browser yang belum mendukung opsi `priority`
+  // mengabaikannya tanpa error → perilaku lama tetap berlaku.
+  // Kunci = nama sheet FISIK persis seperti `sheets[].name`. Nilai: 'high'|'low'|'auto'.
+  fetchPriority: { 'Sumber Air': 'high' },
+
   // Cakupan bawaan grafik "Trend Jumlah Unit Terpasang" (kolom pada sheet Trend Terpasang).
   // 'Total' = seluruh unit terpasang (BANANA/GUAVA ikut). Sebelumnya 'AW08-AW15' membuat kartu
   // menampilkan 0 saat semua unit berada di BANANA/GUAVA.
