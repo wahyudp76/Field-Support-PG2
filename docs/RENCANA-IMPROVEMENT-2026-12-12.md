@@ -17,7 +17,7 @@ Tujuan: menjalankan improvement **satu per satu**, tiap tahap diverifikasi sebel
 | Tahap | Isi | Risiko | Cara verifikasi | Status |
 |---|---|---|---|---|
 | **1** | Sinkronisasi `README.md` (10 tab, 10 sheet, peran Apps Script, tema tunggal, status PR #1) + pembaruan status `docs/AUDIT-2026-12-11.md`; tambah `tests/static.test.js`, `tests/contract.test.js`, `tests/fixtures/headers.json`, `tests/run-all.js` | **Nol** — tidak ada perubahan file runtime | `node tests/run-all.js`, `git diff --stat` | ✅ **Selesai 12-12-2026** |
-| **2** | UI/UX & aksesibilitas kecil, **CSS saja**: indikator gulir pada strip tab di mobile, target sentuh tombol utama ≥ 44 px, dukungan `prefers-reduced-motion` | Rendah — perubahan tampilan, tanpa logika | `node tests/run-all.js` + pratinjau langsung (desktop & mobile) | ⏳ Menunggu |
+| **2** | UI/UX & aksesibilitas kecil: indikator gulir strip tab di mobile, target sentuh tombol utama ≥ 44 px, fokus keyboard `:focus-visible`, dukungan `prefers-reduced-motion` | Rendah — perubahan tampilan, tanpa logika | `node tests/run-all.js` + pratinjau langsung (desktop & mobile) | ✅ **Selesai 12-12-2026** |
 | **3** | Arsitektur/kinerja yang **ops-in** (default tidak berubah): opsi auto-sync ringan hanya saat tab aktif, `fetchpriority` untuk sheet terbesar, evaluasi kanal JSON ringkas, penguatan akses baca | Sedang — menyentuh `app.js`/`config.js`/`data.js` | Tes + pratinjau + uji sinkron manual/offline | ⏳ Butuh keputusan pemilik |
 | **4** | Kualitas isian spreadsheet & uji tombol tulis-balik | **Tinggi** — menyentuh data | Hanya pada **salinan** spreadsheet + deployment Apps Script terpisah + PIN uji | ⏳ Butuh salinan & persetujuan |
 
@@ -27,6 +27,13 @@ Tujuan: menjalankan improvement **satu per satu**, tiap tahap diverifikasi sebel
 - `tests/static.test.js` — sintaks JS, keselarasan versi aset/service worker, kelengkapan aset & ikon, keselarasan tab ↔ view ↔ shortcut manifest, regresi AUD-09/10/11/16.
 - `tests/contract.test.js` + `tests/fixtures/headers.json` — sidik jari header 12 sheet: `mustCols`, `keyHeader`, `endHeader`, penanda blok `Unit Pendukung`, dan kolom yang dipakai KPI/filter/grafik. Ini pencegah kelas bug AUD-01 (salah cakupan kolom) dan AUD-04 (sheet salah terbaca diam-diam).
 - Tripwire kebijakan: tes **akan gagal** bila `autoRefreshMs`, `trendDefaultScope`, `dripCommodities`, domain `Pompa`, atau versi aset berubah tanpa pembaruan tes → perubahan perilaku tidak bisa lolos diam-diam.
+
+## Catatan Tahap 2
+
+- Perubahan CSS **hanya berupa blok baru di akhir `assets/css/style.css`** (override aturan lama); tidak ada aturan lama yang diubah/dihapus → rollback tinggal menghapus blok bertanda `TAHAP 2`.
+- `index.html` (`?v=82`) dan `sw.js` (`VERSION = 'fs-pg2-v82'`) dinaikkan **berbarengan** agar cache lama tidak menyajikan CSS usang; keselarasan ini dicek `tests/static.test.js`.
+- Tidak ada perubahan `app.js` / `data.js` / `edit.js` / `config.js`, tidak ada perubahan data spreadsheet, dan tidak ada listener `animationend`/`transitionend` yang bisa terpengaruh oleh `prefers-reduced-motion`.
+- Dampak yang disengaja: scrollbar tipis 4 px di strip tab mobile, tombol utama 42 → 44 px pada perangkat sentuh, outline fokus saat navigasi keyboard, animasi dimatikan bila sistem meminta pengurangan gerakan.
 
 ## Cara verifikasi tiap tahap
 
