@@ -130,17 +130,18 @@ Tidak ada POST, `snapshot`, penulisan sheet, perubahan `Script Properties`, ekse
 
 **Perbaikan kedua (13-12-2026):** setelah itu muncul `Exception: Anda tidak dapat menetapkan format nomor sel di kolom yang sedang diedit`. `Trend Terpasang` ternyata tabel `tb_trend` dengan kolom `Tanggal` bertipe `DATE` yang menolak `setNumberFormat()`. Skrip kini menyimpan nilai dengan `flush()` lebih dulu, lalu mencoba format dalam `try/catch`; kegagalan format tidak lagi membatalkan penulisan. Rincian: `docs/VERIFIKASI-DEPLOY-2026-12-13.md` §8 + `docs/PANDUAN-APPS-SCRIPT-2026-12-13.md` §G.
 
-## Lanjutan 13-12-2026 — Tahap 5: CI/CD Node 24 & prasyarat 3c (v86)
+## Lanjutan 13-12-2026 — Tahap 5: prasyarat 3c & handoff CI/CD (v86)
 
-Setelah handoff Apps Script dinyatakan **clear** oleh pemilik, dua hal aman dilanjutkan dari repo tanpa menyentuh data produksi:
+Setelah handoff Apps Script dinyatakan **clear** oleh pemilik, pekerjaan repo dilanjutkan tanpa menyentuh data produksi:
 
-**1. Workflow Pages bebas warning Node 20.** `.github/workflows/pages.yml` diperbarui ke `actions/checkout@v7`, `configure-pages@v6`, `upload-pages-artifact@v5`, `deploy-pages@v5` — semuanya menargetkan Node 24 secara native ([changelog GitHub](https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/)). `include-hidden-files: true` ditambahkan karena `upload-pages-artifact@v5` secara bawaan melewatkan dotfiles; tanpa itu `.nojekyll` tidak ikut terdeploy.
+**1. Prasyarat 3c: diagnostik payload ops-in — DITERAPKAN.** Membuka dashboard dengan `?diag=1` mencatat ukuran byte per unduhan sheet **fisik** ke konsol lewat `DataLayer.diagReport()`. Tidak disimpan di `localStorage`, tidak mengubah URL baca (`tqx=out:csv`), parser, KPI, cache, maupun izin spreadsheet. Ini menjawab catatan lama *"Perlu diukur dulu: bandwidth nyata per sheet dari lapangan"* sebelum berani memutuskan `tqx=out:json` + `tq`. `tests/diag.test.js` (23 pemeriksaan) membuktikan tanpa parameter tetap **nol pengukuran**.
 
-**2. Prasyarat 3c: diagnostik payload ops-in.** Membuka dashboard dengan `?diag=1` mencatat ukuran byte per unduhan sheet **fisik** ke konsol lewat `DataLayer.diagReport()`. Tidak disimpan di `localStorage`, tidak mengubah URL baca (`tqx=out:csv`), parser, KPI, cache, maupun izin spreadsheet. Ini menjawab catatan lama *"Perlu diukur dulu: bandwidth nyata per sheet dari lapangan"* sebelum berani memutuskan `tqx=out:json` + `tq`. `tests/diag.test.js` (23 pemeriksaan) membuktikan tanpa parameter tetap **nol pengukuran**.
+**2. Upgrade workflow Pages — HANDOFF, belum diterapkan.** `.github/workflows/pages.yml` seharusnya diperbarui ke `actions/checkout@v7`, `configure-pages@v6`, `upload-pages-artifact@v5`, `deploy-pages@v5` (native Node 24, [changelog GitHub](https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/)). Namun `git push` **dan** GitHub Contents API dari sesi ini ditolak: *"refusing to allow a GitHub App to create or update workflow … without `workflows` permission"* / HTTP 403. Karena itu perubahan diserahkan sebagai patch **`docs/PATCH-PAGES-NODE24-2026-12-13.diff`** untuk diterapkan pemilik, atau setelah izin `workflows` diberikan. `include-hidden-files: true` ada di patch karena `upload-pages-artifact@v5` melewatkan dotfiles secara bawaan; tanpa itu `.nojekyll` tidak terdeploy. Selama patch belum diterapkan, annotasi Node 20 masih muncul walaupun deploy tetap sukses. `tests/static.test.js` menjaga agar patch ini tidak hilang.
 
 **Yang BELUM diubah (masih butuh pemilik):**
 - kanal JSON ringkas itu sendiri dan pembatasan akses baca / autentikasi (bisa memutus PWA offline);
-- uji tulis nyata Tahap 4: salinan spreadsheet + deployment Apps Script terpisah + PIN uji.
+- uji tulis nyata Tahap 4: salinan spreadsheet + deployment Apps Script terpisah + PIN uji;
+- penerapan patch workflow Node 24 di atas.
 
 Tidak ada keputusan izin, tidak ada perubahan `Code.gs`, `writeApi.url`, PIN, `Script Properties`, maupun sel produksi. Karena `config.js`, `data.js`, `app.js` berubah, versi dinaikkan berbarengan: **`?v=86` ↔ `fs-pg2-v86`**. `node tests/run-all.js` → **8 suite / 404 pemeriksaan / 0 gagal**; rincian di `docs/VERIFIKASI-DEPLOY-2026-12-13.md` §9.
 

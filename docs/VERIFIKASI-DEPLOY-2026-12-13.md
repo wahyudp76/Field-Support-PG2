@@ -113,18 +113,19 @@ Perbaikan: nilai tanggal kini di-`flush()` sebelum format dicoba; `setNumberForm
 
 ---
 
-## 9. Tahap 5 lanjutan (13-12-2026): CI/CD Node 24 & prasyarat 3c
+## 9. Tahap 5 lanjutan (13-12-2026): prasyarat 3c & handoff CI/CD
 
-Setelah pemilik menyatakan handoff Apps Script **sudah clear**, pekerjaan repo dilanjutkan dengan dua perubahan aman:
+Setelah pemilik menyatakan handoff Apps Script **sudah clear**, pekerjaan repo dilanjutkan:
 
-| Item | Sebelum | Sesudah |
-|---|---|---|
-| Workflow Pages | `checkout@v4`, `configure-pages@v5`, `upload-pages-artifact@v3`, `deploy-pages@v4` → annotasi Node 20 | `checkout@v7`, `configure-pages@v6`, `upload-pages-artifact@v5`, `deploy-pages@v5` → native Node 24 |
-| `.nojekyll` | ikut terunggah oleh v3 | `include-hidden-files: true` ditambahkan agar tetap ikut (v5 melewatkan dotfiles secara bawaan) |
-| Diagnostik 3c | belum ada | `?diag=1` → `DataLayer.diagReport()` mencatat byte per sheet fisik ke konsol |
-| Kanal baca | `tqx=out:csv` | **tetap** `tqx=out:csv` |
-| Versi aset | `?v=85` / `fs-pg2-v85` | `?v=86` / `fs-pg2-v86` |
+| Item | Status |
+|---|---|
+| Diagnostik 3c | ✅ `?diag=1` → `DataLayer.diagReport()` mencatat byte per sheet fisik ke konsol |
+| Kanal baca | ✅ **tetap** `tqx=out:csv` (belum pindah JSON) |
+| Versi aset | ✅ `?v=85` / `fs-pg2-v85` → **`?v=86` / `fs-pg2-v86`** |
+| Workflow Pages Node 24 | ⏳ **HANDOFF** — `docs/PATCH-PAGES-NODE24-2026-12-13.diff` belum diterapkan |
 
 `?diag=1` bersifat ops-in, tidak disimpan, tidak mengubah parser/KPI/cache/izin. `tests/diag.test.js` (23 pemeriksaan) membuktikan tanpa parameter tidak ada pengukuran dan URL tetap CSV. Ini hanya **prasyarat** *"ukur bandwidth nyata per sheet"*; kanal JSON ringkas dan penguatan akses baca masih menunggu keputusan pemilik + salinan spreadsheet + uji A/B. Tahap 4 (uji tulis nyata) juga tetap menunggu salinan + deployment terpisah + PIN uji.
+
+**Kendala izin CI/CD:** percobaan memperbarui `.github/workflows/pages.yml` ke `checkout@v7` / `configure-pages@v6` / `upload-pages-artifact@v5` / `deploy-pages@v5` ditolak baik lewat `git push` (*"refusing to allow a GitHub App to create or update workflow … without `workflows` permission"*) maupun GitHub Contents API (HTTP 403). Patch tetap disimpan di repo dan dijaga `tests/static.test.js`; `include-hidden-files: true` ada di dalamnya agar `.nojekyll` tetap terdeploy. Sampai pemilik menerapkan patch atau memberi izin `workflows`, annotasi Node 20 masih muncul walaupun deploy sukses.
 
 Regresi: `node tests/run-all.js` → **8 suite / 404 pemeriksaan / 0 gagal**; `git diff --check` bersih. Tidak ada perubahan data produksi, `Code.gs`, `writeApi.url`, PIN, atau `Script Properties`.
