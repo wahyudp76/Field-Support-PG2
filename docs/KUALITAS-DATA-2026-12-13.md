@@ -6,7 +6,7 @@ Bagian dari Tahap 4 `docs/RENCANA-IMPROVEMENT-2026-12-12.md`. Protokol uji tombo
 
 Untuk temuan yang ingin dijalankan lewat Apps Script, pemilik dapat menempel **`apps-script/PEMELIHARAAN-DATA-2026-12-13.gs`** mengikuti **`docs/PANDUAN-APPS-SCRIPT-2026-12-13.md`**. Skrip tersebut tidak dijalankan dari sesi ini.
 
-> **Audit ulang read-only 13-12-2026 03:57 UTC:** seluruh angka di bawah masih sama (`Trend Terpasang` 16 baris dengan `A2 = 11/28/2026`; PG2 `" Ukur "` 206 / `" Belum Ukur "` 9; 22 Detail; 188 `Log Perpindahan`; `Log Pompa Sumur` hanya header). Fungsi pemeliharaan belum tampak dijalankan. Rincian: `docs/VERIFIKASI-DEPLOY-2026-12-13.md`.
+> **Audit ulang read-only 13-12-2026 03:57 UTC** (diperbarui setelah dua percobaan Apps Script yang gagal): seluruh angka di bawah masih sama (`Trend Terpasang` 16 baris dengan `A2 = 11/28/2026`; PG2 `" Ukur "` 206 / `" Belum Ukur "` 9; 22 Detail; 188 `Log Perpindahan`; `Log Pompa Sumur` hanya header). Fungsi pemeliharaan belum berhasil dijalankan; kedua error terjadi sebelum/bersamaan dengan pembatalan batch tulis, jadi **tidak ada sel produksi yang berubah**. Rincian: `docs/VERIFIKASI-DEPLOY-2026-12-13.md` §7–8.
 
 ---
 

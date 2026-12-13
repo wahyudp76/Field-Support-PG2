@@ -89,6 +89,8 @@ ok(/function pem_ss_/.test(pemGs) && /openById\(PEM_SPREADSHEET_ID\)/.test(pemGs
   'skrip pemeliharaan aman untuk project Apps Script standalone');
 ok(/Cannot read properties of null/.test(read('docs/PANDUAN-APPS-SCRIPT-2026-12-13.md')),
   'panduan memuat troubleshooting error getActiveSpreadsheet null');
+ok(/kolom bertipe|typed column|menetapkan format nomor/.test(read('docs/PANDUAN-APPS-SCRIPT-2026-12-13.md')),
+  'panduan memuat troubleshooting kolom bertipe / format ditolak');
 
 console.log('\n================ HASIL STATIS: ' + pass + ' lulus, ' + fail + ' gagal ================');
 if (fail) process.exit(1);
