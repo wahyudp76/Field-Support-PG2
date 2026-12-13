@@ -23,7 +23,8 @@ Dokumen ini menemani dua berkas di folder `apps-script/`. **Sesuai arahan pemili
    {"ok":true,"app":"FS PG2 writer","version":17,"info":{"spreadsheet":"Draft Dashboard","sheetDetail":true,"pinSet":true},...}
    ```
    Bila `pinSet:false`, tombol tulis akan gagal dengan pesan *"PIN belum diatur di Script Properties"*.
-7. Pastikan URL `/exec` tersebut sama dengan `writeApi.url` di `assets/js/config.js` (atau diset per-perangkat lewat `localStorage['fs_write_url']`).
+   ✅ **Terverifikasi pada produksi 13-12-2026 03:57 UTC**: respons `ping` persis sesuai harapan di atas (`version:17`, `sheetDetail:true`, `pinSet:true`, `spreadsheet:"Draft Dashboard"`). Rincian: `docs/VERIFIKASI-DEPLOY-2026-12-13.md`.
+7. Pastikan URL `/exec` tersebut sama dengan `writeApi.url` di `assets/js/config.js` (atau diset per-perangkat lewat `localStorage['fs_write_url']`). URL yang dibagikan pemilik **sudah sama** dengan nilai ini; tidak ada perubahan `config.js`.
 
 **Jangan** mengubah `SPREADSHEET_ID` di `Code.gs` untuk keperluan uji; gunakan salinan spreadsheet + deployment terpisah seperti `docs/UJI-TULIS-BALIK-2026-12-13.md`.
 
@@ -67,7 +68,7 @@ Setelah menjalankan, muat ulang dashboard (atau tekan **⟳ Sync**) dan jalankan
 | Perubahan kode tidak berlaku | Deploy masih versi lama | **Manage deployments → Edit → New version → Deploy** |
 | `Sheet "…" tidak ditemukan` | Project Apps Script tidak terikat ke spreadsheet yang benar | Cek `pem_periksaKontrak()` |
 
-Perilaku di atas sudah diuji **offline** oleh `tests/writeback.test.js` (53 pemeriksaan, termasuk penolakan PIN tanpa ada penulisan). Uji nyata pada salinan tetap mengikuti `docs/UJI-TULIS-BALIK-2026-12-13.md`.
+Perilaku di atas sudah diuji **offline** oleh `tests/writeback.test.js` (65 pemeriksaan, termasuk penolakan PIN tanpa ada penulisan). Uji nyata pada salinan tetap mengikuti `docs/UJI-TULIS-BALIK-2026-12-13.md`.
 
 ---
 
@@ -78,3 +79,18 @@ Perilaku di atas sudah diuji **offline** oleh `tests/writeback.test.js` (53 peme
 - Menempel berkas **tidak menjalankan apa pun**. Semua eksekusi menjadi keputusan pemilik.
 - Sebelum menempel, skrip pemeliharaan sudah diuji dry-run oleh `tests/pemeliharaan.test.js` (23 pemeriksaan) dan kontrak penulis oleh `tests/writeback.test.js` (65 pemeriksaan) — keduanya tanpa jaringan dan tanpa spreadsheet nyata.
 - Tidak ada penulisan ke spreadsheet produksi dari sesi ini.
+
+---
+
+## E. Verifikasi deployment produksi (13-12-2026)
+
+Pemilik membagikan URL `/exec` yang **sudah ada** di `assets/js/config.js` (`writeApi.url`). Pemeriksaan **read-only** mencatat:
+
+| Yang dicek | Hasil |
+|---|---|
+| `GET ?action=ping` | `ok:true`, `app:"FS PG2 writer"`, `version:17`, `sheetDetail:true`, `pinSet:true` |
+| Ikatan spreadsheet | `info.spreadsheet: "Draft Dashboard"` → **produksi**, bukan salinan |
+| `?action=snapshot` | **Sengaja tidak dipanggil** karena menulis baris `Trend Terpasang` |
+| Data produksi | Masih sama dengan audit awal: `A2 = 11/28/2026`, `" Ukur "` 206 / `" Belum Ukur "` 9, 22 Detail, 188 log |
+
+Rincian lengkap + daftar alat tulis yang tidak dipakai: **`docs/VERIFIKASI-DEPLOY-2026-12-13.md`**. Karena tidak ada aset runtime yang berubah, versi `?v=85` / `fs-pg2-v85` tidak dinaikkan. Uji tombol tulis tetap menunggu salinan + deployment terpisah + PIN uji.

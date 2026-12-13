@@ -1,0 +1,92 @@
+# Verifikasi deployment Apps Script & audit ulang read-only — 13 Desember 2026
+
+**Sifat: READ-ONLY.** Pemeriksaan ini hanya memanggil `GET ?action=ping` dan alat **baca** konektor Google Sheets. Tidak ada POST ke Web App, tidak ada `?action=snapshot`, tidak ada eksekusi fungsi `.gs`, tidak ada perubahan `Script Properties`, dan tidak ada satu pun sel spreadsheet yang ditulis.
+
+Bagian dari Tahap 4 `docs/RENCANA-IMPROVEMENT-2026-12-12.md`. Protokol uji tulis tetap `docs/UJI-TULIS-BALIK-2026-12-13.md`; panduan pemasangan ada di `docs/PANDUAN-APPS-SCRIPT-2026-12-13.md`.
+
+---
+
+## 1. Konteks
+
+Pemilik membagikan URL Web App:
+
+```
+https://script.google.com/macros/s/AKfycbyPNczhzDTyNHYCtQN66kfLWzRFc6WNax_65_Fwc17aeLXk8CIByYuU9MIfC87ghgF_UQ/exec
+```
+
+URL tersebut **sudah ada** di `assets/js/config.js` sebagai `APP_CONFIG.writeApi.url` sejak sebelum pekerjaan ini. Jadi **tidak ada** perubahan `config.js`, `Code.gs`, `edit.js`, `index.html`, `sw.js`, CSS, PIN, maupun aset runtime lain. Karena hanya dokumentasi yang berubah, versi `?v=85` ↔ `fs-pg2-v85` **tidak dinaikkan** (tidak perlu invalidate cache).
+
+---
+
+## 2. `GET ?action=ping` — aman, tidak menulis
+
+Waktu pemeriksaan: **13 Desember 2026 03:57 UTC** (`time` dari respons).
+
+```json
+{"ok":true,"app":"FS PG2 writer","version":17,"time":"2026-12-13T03:57:29.268Z","info":{"spreadsheet":"Draft Dashboard","sheetDetail":true,"pinSet":true}}
+```
+
+Interpretasi:
+
+| Field | Arti |
+|---|---|
+| `ok:true`, `version:17` | Deployment aktif menjalankan `apps-script/Code.gs` **v17** sesuai repo |
+| `info.pinSet:true` | Properti `PIN` terpasang di Script Properties; **nilainya tidak dibaca, tidak dicatat, tidak disimpan** |
+| `info.spreadsheet:"Draft Dashboard"` | Project terikat ke spreadsheet **produksi**, bukan salinan uji |
+| `info.sheetDetail:true` | Sheet `Detail Terpasang` ditemukan |
+
+`doGet` pada `Code.gs` juga melayani `?action=snapshot`, yang **menulis** satu baris `Trend Terpasang`. Aksi itu **sengaja tidak dipanggil**. GET `/exec` di-follow Google ke host `script.googleusercontent.com` untuk mengembalikan JSON; tautan internal hasil redirect tidak disimpan di repo.
+
+---
+
+## 3. Audit ulang data produksi (konektor Sheets, read-only)
+
+Semua angka diambil dengan `batch_get_values` / `query_table` (`FORMATTED_VALUE`, `FORMATTED_STRING`) pada spreadsheet `1WbGTDqC0Anh6O54twsJfiBiWcTri7FHyQjXIFrOoLz4`. Tidak ada `update_values`, `batch_update_values`, `append_values`, `clear_values`, `trim_whitespace`, `find_replace`, atau alat tulis/format lain yang dipakai.
+
+| Pemeriksaan | Hasil 03:57 UTC | Bandingkan audit `docs/KUALITAS-DATA-2026-12-13.md` |
+|---|---|---|
+| `Trend Terpasang` baris data | 16 | Sama (28 Nov–13 Des 2026) |
+| `Trend Terpasang!A2` | `11/28/2026` | Masih format `m/d/yyyy`; belum dinormalkan ke `2026-11-28` |
+| `Sumber Air` PG2 `Keterangan Ukur` | `" Ukur "` **206**, `" Belum Ukur "` **9**, kosong **0** | Sama (215 sel masih berspasi) |
+| `Detail Terpasang` | 22 baris | Sama |
+| `Log Perpindahan` | 188 baris | Sama |
+| `Log Pompa Sumur` | 0 baris data (header saja) | Sama |
+
+**Kesimpulan:** data produksi masih persis seperti audit awal. Fungsi pemeliharaan `pem_rapikanTanggalTrend()` dan `pem_rapikanSpasiKeteranganUkur()` **belum tampak dijalankan**. Ini bukan kegagalan — sesuai arahan pemilik, pemasangan dan eksekusi Apps Script menjadi keputusan pemilik, bukan sesi ini.
+
+`list_spreadsheets` dan `search_spreadsheets` (nama `FS PG2`) sama-sama mengembalikan **0 hasil**, sehingga **salinan uji belum terlihat** dari konektor. Spreadsheet produksi tetap diakses langsung lewat ID yang sudah dipakai audit sebelumnya.
+
+Nilai yang sengaja dibiarkan pemilik juga tidak disentuh: `Pompa=nanas/pisang`, 132 `Mesin.Komoditi` kosong, 7 koordinat kosong, dan 22 `Kode Irigator` kosong pada BANANA/GUAVA.
+
+---
+
+## 4. Batas yang dijaga
+
+- ❌ Tidak ada POST ke Web App: tidak ada `verify`, `move`, `withdraw`, `install`, `swap`, `pump`, `syncPompaSumur`, atau `repairCells`.
+- ❌ Tidak ada `?action=snapshot`.
+- ❌ Tidak ada perubahan `Script Properties`, deployment, atau eksekusi fungsi Apps Script dari sesi ini.
+- ❌ Tidak ada alat tulis/format konektor Sheets yang dipanggil.
+- ✅ Repo tidak menyimpan PIN, URL deployment uji, atau kredensial apa pun. URL Web App produksi memang sudah tercantum di `config.js`; itu bukan kredensial.
+- ✅ `Code.gs`, `writeApi.url`, `SPREADSHEET_ID`, dan `autoRefreshMs:0` tetap tidak berubah.
+
+---
+
+## 5. Status Tahap 4 setelah verifikasi ini
+
+| Item | Status |
+|---|---|
+| Kontrak tulis-balik offline | ✅ `tests/writeback.test.js`, 65 pemeriksaan |
+| Fungsi pemeliharaan dry-run | ✅ `tests/pemeliharaan.test.js`, 23 pemeriksaan |
+| Audit kualitas read-only | ✅ + audit ulang di dokumen ini |
+| Kode Apps Script handoff | ✅ `Code.gs` + `PEMELIHARAAN-DATA-2026-12-13.gs` + panduan |
+| Deployment produksi v17 + PIN | ✅ terverifikasi lewat `ping` |
+| Pemeliharaan data di produksi | ⏳ belum tampak dijalankan (keputusan pemilik) |
+| Uji tombol tulis nyata | ❌ masih menunggu **salinan + deployment terpisah + PIN uji** |
+
+Tahap 4 tetap **🔄 sebagian selesai**, bukan selesai. URL produksi yang sudah aktif **tidak boleh** dipakai untuk matriks uji tulis; protokol di `docs/UJI-TULIS-BALIK-2026-12-13.md` tetap berlaku.
+
+---
+
+## 6. Regresi repo
+
+Perubahan yang menyertai dokumen ini hanya dokumentasi. `node tests/run-all.js` → **7 suite / 345 pemeriksaan / 0 gagal**; `git diff --check` bersih. Tidak ada aset runtime yang berubah, jadi tidak ada versi cache yang dinaikkan.
