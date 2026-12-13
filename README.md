@@ -195,4 +195,4 @@ Di panel detail unit terpasang → **🔁 Tukar Unit**. Dua mode: *Tukar dengan 
 - Perubahan data yang sudah disetujui pemilik tercatat di `docs/PERUBAHAN-DATA-2026-12-11.md`. Nilai `nanas` / `pisang` pada kolom `Pompa` **sengaja dibiarkan** (keputusan pemilik 11-12-2026) dan diabaikan dari agregasi.
 - `Code.gs` yang aktif saat ini adalah **v17** (header di atas menyebut versi lama sebagai catatan historis kebutuhan tiap fitur).
 - Peningkatan selanjutnya dijalankan bertahap dengan batas aman dan daftar verifikasi: **`docs/RENCANA-IMPROVEMENT-2026-12-12.md`**.
-- Peningkatan Tahap 1–3b (dokumentasi + tes, aksesibilitas, prioritas unduh, auto-sync ops-in) menunggu review di **PR #2**: https://github.com/wahyudp76/Field-Support-PG2/pull/2 — belum di-merge ke `main`.
+- Peningkatan Tahap 1–3b (dokumentasi + tes, aksesibilitas, prioritas unduh, auto-sync ops-in) dikirim ke `main` melalui **PR #2**: https://github.com/wahyudp76/Field-Support-PG2/pull/2 (status & riwayat merge lihat di tautan tersebut).

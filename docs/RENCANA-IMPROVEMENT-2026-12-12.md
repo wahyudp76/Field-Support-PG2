@@ -3,7 +3,7 @@
 Disusun setelah mempelajari struktur repo, kode, dan isi spreadsheet produksi.
 Tujuan: menjalankan improvement **satu per satu**, tiap tahap diverifikasi sebelum lanjut, sehingga perubahan tidak memicu bug baru.
 
-> **Status pengiriman (12-12-2026):** Tahap 1–3b sudah ter-push ke branch `arena/d09dfaaf-field-support-pg2` dan menunggu review di **PR #2** → `main`: https://github.com/wahyudp76/Field-Support-PG2/pull/2 . PR **belum di-merge**, jadi `main` dan GitHub Pages masih memakai versi lama. Tidak ada CI check pada branch (workflow Pages hanya jalan saat push ke `main`); pemeriksaan regresi dijalankan lokal lewat `node tests/run-all.js`.
+> **Status pengiriman (12-12-2026):** Tahap 1–3b dikirim dari branch `arena/d09dfaaf-field-support-pg2` ke `main` melalui **PR #2**: https://github.com/wahyudp76/Field-Support-PG2/pull/2 . Status dan waktu merge dapat dilihat pada tautan PR tersebut. Tidak ada CI check pada branch (workflow Pages hanya jalan saat push ke `main`); pemeriksaan regresi dijalankan lokal lewat `node tests/run-all.js`.
 
 ## Prinsip & batas yang tidak dilanggar
 
