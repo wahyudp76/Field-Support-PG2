@@ -87,11 +87,11 @@ ok(/\.bottom-nav\{[^}]*display:none/.test(css), 'bottom nav tersembunyi di deskt
 ok(/@media\(max-width:900px\)[\s\S]*?\.bottom-nav\{display:grid\}/.test(css), 'bottom nav aktif pada layar <=900px');
 ok(/@media\(max-width:720px\)/.test(css) && /@media\(max-width:380px\)/.test(css), 'breakpoint mobile & layar kecil tetap ada');
 ok(/min-height:44px/.test(css) && /@media\(pointer:coarse\)/.test(css), 'target sentuh navigasi >=44px');
-ok(/prefers-reduced-motion:reduce/.test(css) && /aurora::before/.test(css), 'animasi aurora menghormati preferensi kurangi gerakan');
+ok(/prefers-reduced-motion:reduce/.test(css) && !/aurora::before|aurora::after/.test(css), 'aurora statis dan preferensi kurangi gerakan tetap dihormati');
 ok(/const setBadge/.test(app) && /data-badge=/.test(html), 'badge navigasi tetap diperbarui tanpa ID duplikat');
 const htmlVers = [...new Set([...html.matchAll(/\?v=(\d+)/g)].map(m => m[1]))];
 const swVer = (sw.match(/VERSION\s*=\s*'fs-pg2-v(\d+)'/) || [])[1];
-ok(htmlVers.length === 1 && htmlVers[0] === '89' && swVer === '89', 'aset & service worker naik ke v89', 'html=' + htmlVers.join(',') + ' sw=' + swVer);
+ok(htmlVers.length === 1 && htmlVers[0] === '90' && swVer === '90', 'aset & service worker naik ke v90', 'html=' + htmlVers.join(',') + ' sw=' + swVer);
 
 console.log('\n================ HASIL NAV-REDESAIN: ' + pass + ' lulus, ' + fail + ' gagal ================');
 if (fail) process.exit(1);
