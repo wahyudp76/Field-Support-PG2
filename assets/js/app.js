@@ -59,6 +59,16 @@
     '#9a8fbf': CHART_COLOR.violet, '#e5e7eb': CHART_COLOR.pale, '#cbd5e1': '#c1cee1'
   };
   const mapLegacyColor = color => (typeof color === 'string' && LEGACY_COLOR_MAP[color.toLowerCase()]) || color;
+  // Kurangi waktu gambar dan ukuran canvas pada perangkat terbatas/layar retina.
+  const CHART_ANIMATION = (() => {
+    const reducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+    const constrained = !!(connection && connection.saveData) ||
+      !!(navigator.deviceMemory && navigator.deviceMemory <= 4) ||
+      !!(navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4);
+    return reducedMotion || constrained ? false : { duration: 180, easing: 'easeOutQuad' };
+  })();
+  const CHART_PIXEL_RATIO = Math.min(window.devicePixelRatio || 1, 1.5);
   if (window.Chart) Chart.register({ id: 'auroraColors', beforeUpdate(chart) {
     chart.data.datasets.forEach(dataset => ['backgroundColor', 'hoverBackgroundColor', 'borderColor', 'hoverBorderColor', 'pointBackgroundColor', 'pointBorderColor'].forEach(key => {
       const value = dataset[key];
@@ -69,6 +79,35 @@
 
   /* ---------- helper ---------- */
   const $ = id => document.getElementById(id);
+  const pendingChartWork = new WeakMap();
+  let chartObserver = null;
+  function scheduleChartWork(target, render) {
+    const canvas = typeof target === 'string' ? $(target) : target;
+    if (!canvas || !canvas.isConnected) return;
+    const run = () => {
+      if (!canvas.isConnected) return;
+      const view = canvas.closest('.view');
+      if (view && !view.classList.contains('active')) { scheduleChartWork(canvas, render); return; }
+      render();
+    };
+    if (!window.IntersectionObserver) { requestAnimationFrame(run); return; }
+    if (!chartObserver) chartObserver = new window.IntersectionObserver(entries => {
+      entries.forEach(entry => {
+        if (!entry.isIntersecting) return;
+        chartObserver.unobserve(entry.target);
+        const job = pendingChartWork.get(entry.target);
+        pendingChartWork.delete(entry.target);
+        if (job) requestAnimationFrame(job);
+      });
+    }, { rootMargin: '320px 0px' });
+    pendingChartWork.set(canvas, run);
+    chartObserver.observe(canvas);
+  }
+  function cancelScheduledCharts(root) {
+    if (!root || !root.querySelectorAll) return;
+    const nodes = root.matches && root.matches('canvas') ? [root, ...root.querySelectorAll('canvas')] : [...root.querySelectorAll('canvas')];
+    nodes.forEach(canvas => { if (chartObserver) chartObserver.unobserve(canvas); pendingChartWork.delete(canvas); });
+  }
   /* Ikon garis SVG inline: dipakai nav, tombol, kartu KPI, pencarian & peta.
      Alias emoji→nama membuat data konfigurasi lama tetap bisa dipakai tanpa
      mengubah semantik KPI, sementara semua ikon yang tampil seragam. */
@@ -476,6 +515,7 @@
   /* ---------- build view ---------- */
   function buildView(k) {
     const cfg = CONFIG[k], data = RAW[k], el = $('view-' + k);
+    cancelScheduledCharts(el);
     if (data.error) { el.innerHTML = `<div class="alert">${ico('warning')} Sheet "<b>${esc(data.name)}</b>" gagal dimuat: ${esc(data.error)}</div>`; return; }
     if (cfg.custom === 'pipa') return buildPipa();
     if (cfg.custom === 'pendukung') return buildPend();
@@ -617,7 +657,7 @@
     $(k + '-kpis').innerHTML = cfg.kpis.map(x => `<div class="kpi" style="--c:${mapLegacyColor(x.c)}"><div class="icon">${uiIcon(x.icon)}</div><div class="val">${x.fn(rows)}</div><div class="lbl">${x.label}</div>${x.sub && x.sub(rows) ? `<div class="sub">${esc(x.sub(rows))}</div>` : ''}</div>`).join('');
 
     if (k === 'sumur') renderSumurResume(rows);
-    if (k === 'detail') renderTrend('detail');
+    if (k === 'detail') scheduleChartWork('detail-tr-c', () => renderTrend('detail'));
     // chip filter aktif
     const af = [];
     Object.entries(s.filters).forEach(([f, set]) => set && set.size && (set.size <= 3
@@ -628,7 +668,7 @@
     if (CONFIG[k].defaultFilters && af.length) af.push(`<span class="chip chip-gray" title="Filter bawaan tab ini: ${esc(Object.entries(CONFIG[k].defaultFilters).map(([f, v]) => f + ' = ' + v.join('/')).join(' · '))}. Klik ✕ pada chip untuk melihat semua PG; tombol Reset mengembalikan ke bawaan">ⓘ bawaan: ${esc(Object.entries(CONFIG[k].defaultFilters).map(([f, v]) => v.length > 3 ? f + ' ' + v[0] + '–' + v[v.length - 1] : v.join('/')).join(' · '))}</span>`);
     $(k + '-af').innerHTML = af.join('');
 
-    requestAnimationFrame(() => cfg.charts.forEach(c => {
+    cfg.charts.forEach(c => scheduleChartWork(k + '-' + c.id, () => {
       if (c.custom === 'components') { drawChart(k + '-' + c.id, 'hbar', componentStats(k, rows), 10); return; }
       if (c.custom === 'sumurParts') { const st = sumurPartStats(rows); if (!st.length) { noChart(k + '-' + c.id, 'Komponen bekas/repair'); return; } drawChart(k + '-' + c.id, 'hbar', st, 10); return; }
       const key = altKey(headers, c.key);
@@ -802,11 +842,11 @@
     };
 
     const chart = new Chart(ctx, {
-      type: isBar ? 'bar' : 'doughnut',
+      type: isBar ? 'bar' : isLine ? 'line' : 'doughnut',
       data: { labels, datasets: [dataset] },
       plugins: isPie ? [centerText] : isBar ? [barValues] : [],
       options: {
-        responsive: true, maintainAspectRatio: false, locale: 'id-ID', animation: { duration: 550, easing: 'easeOutQuart' },
+        responsive: true, maintainAspectRatio: false, locale: 'id-ID', animation: CHART_ANIMATION, devicePixelRatio: CHART_PIXEL_RATIO,
         indexAxis: type === 'hbar' ? 'y' : 'x',
         cutout: isPie ? '64%' : undefined,
         layout: { padding: isPie ? 6 : type === 'hbar' ? { right: 36 } : { top: 18 } },
@@ -826,7 +866,6 @@
         } : {}
       }
     });
-    if (isLine) { chart.config.type = 'line'; chart.update(); }
     chart._t = type; charts[id] = chart;
   }
 
@@ -927,7 +966,7 @@
         type,
         data: { labels, datasets: [{ label: (TR.group === 'month' ? 'Rata-rata terpasang · ' : 'Unit terpasang · ') + TR.scope, data, borderColor: '#16845d', backgroundColor: type === 'bar' ? '#4aa982' : 'rgba(22,132,93,.14)', hoverBackgroundColor: '#16845d', fill: type === 'line', tension: .25, stepped: false, pointRadius: data.length > 60 ? 0 : 3, pointHoverRadius: 5, borderWidth: 2.2, borderRadius: 6, borderSkipped: false, maxBarThickness: 40 }] },
         options: {
-          responsive: true, maintainAspectRatio: false, locale: 'id-ID', animation: { duration: 450 }, interaction: { intersect: false, mode: 'index' },
+          responsive: true, maintainAspectRatio: false, locale: 'id-ID', animation: CHART_ANIMATION, devicePixelRatio: CHART_PIXEL_RATIO, interaction: { intersect: false, mode: 'index' },
           plugins: {
             legend: { display: true, position: 'top', align: 'end', labels: { color: tc.text, boxWidth: 10, boxHeight: 10, usePointStyle: true, pointStyle: 'circle', padding: 12, font: { size: 11, weight: '600' } } },
             tooltip: { backgroundColor: 'rgba(16,26,47,.92)', padding: 10, cornerRadius: 10, titleFont: { weight: '700' },
@@ -947,7 +986,10 @@
       (TR.group === 'month' ? ' · nilai bulanan = rata-rata catatan harian (arahkan kursor untuk terendah/tertinggi/akhir bulan)' : (vals.length > 180 ? ' · menampilkan 180 catatan terakhir' : '')) +
       ' · pencatatan otomatis: trigger harian 23:00, saat Sync, serta setelah Pasang Unit / Tarik ke Bengkel.';
   }
-  function renderTrendAll() { renderTrend('ov'); renderTrend('detail'); }
+  function renderTrendAll() {
+    if (currentTab === 'overview') scheduleChartWork('ov-tr-c', () => renderTrend('ov'));
+    else if (currentTab === 'detail') scheduleChartWork('detail-tr-c', () => renderTrend('detail'));
+  }
   document.addEventListener('click', e => { const b = e.target.closest('.tr-seg button'); if (!b) return; TR.group = b.dataset.g; renderTrendAll(); });
   document.addEventListener('change', e => { const sel = e.target.closest('.tr-scope'); if (!sel) return; TR.scope = sel.value; renderTrendAll(); });
 
@@ -1014,7 +1056,7 @@
           { type: 'line', label: 'Kumulatif terpasang', data: line, borderColor: '#16845d', backgroundColor: 'rgba(22,132,93,.12)', fill: true, tension: .3, pointRadius: 2, pointHoverRadius: 5, borderWidth: 2.2, yAxisID: 'y2', order: 1 },
         ] },
         options: {
-          responsive: true, maintainAspectRatio: false, locale: 'id-ID', animation: { duration: 500 },
+          responsive: true, maintainAspectRatio: false, locale: 'id-ID', animation: CHART_ANIMATION, devicePixelRatio: CHART_PIXEL_RATIO,
           interaction: { intersect: false, mode: 'index' },
           plugins: {
             legend: { display: true, position: 'top', align: 'end', labels: { color: tc.text, boxWidth: 10, boxHeight: 10, usePointStyle: true, pointStyle: 'circle', padding: 12, font: { size: 11, weight: '600' } } },
@@ -1070,18 +1112,18 @@
     ];
     $('ov-kpis').innerHTML = K1.map(card).join('');
     $('ov-kpis2').innerHTML = K2.map(card).join('');
-    requestAnimationFrame(() => {
-      const nz = a => a.filter(x => x[0] !== '(kosong)');
+    const nz = a => a.filter(x => x[0] !== '(kosong)');
+    scheduleChartWork('ov-c1', () => {
       const wils = nz(count(d, wilH)).map(x => x[0]).sort((a, b) => String(a).localeCompare(String(b), 'id', { numeric: true }));
       const jen = nz(count(d, 'Jenis Engine')).map(x => x[0]);
       if (wils.length && jen.length) drawStacked('ov-c1', wils, jen.map((j, i) => ({ label: j, data: wils.map(w => d.filter(r => r[wilH] === w && r['Jenis Engine'] === j).length), backgroundColor: PALETTE[(i + 1) % PALETTE.length] })), 'unit');
       else drawChart('ov-c1', 'bar', nz(count(d, wilH)));
-      drawChart('ov-c2', 'doughnut', nz(count(d, 'Jenis Engine')));
-      drawChart('ov-c3', 'doughnut', nz(count(s, 'Jenis Sumber Air')));
-      drawChart('ov-c4', 'doughnut', nz(count(ir, 'Status')), 12, { Terpasang: '#16845d', Standby: '#267dca', Rusak: '#cf4f63' });
-      renderTrend('ov');
-      renderTimeline();
     });
+    scheduleChartWork('ov-c2', () => drawChart('ov-c2', 'doughnut', nz(count(d, 'Jenis Engine'))));
+    scheduleChartWork('ov-c3', () => drawChart('ov-c3', 'doughnut', nz(count(s, 'Jenis Sumber Air'))));
+    scheduleChartWork('ov-c4', () => drawChart('ov-c4', 'doughnut', nz(count(ir, 'Status')), 12, { Terpasang: '#16845d', Standby: '#267dca', Rusak: '#cf4f63' }));
+    scheduleChartWork('ov-tr-c', () => renderTrend('ov'));
+    scheduleChartWork('ov-c5', renderTimeline);
     const wil = count(d, wilH).filter(x => x[0] !== '(kosong)').slice(0, 12), mx = wil[0]?.[1] || 1;
     $('ov-wil').innerHTML = wil.map(([w, n], i) => `<li><em>${i + 1}</em><b>${esc(w)}</b><div class="sb-bar"><span style="width:${n / mx * 100}%;background:${isAW(w) ? '#267dca' : '#bd7b18'}"></span></div><span>${n}</span></li>`).join('') || '<li class="empty">Belum ada data</li>';
     const segRow = (label, total, parts) => `<div class="ov-kd"><div class="ov-kd-h"><b>${label}</b><span>${fmt(total)} unit</span></div><div class="sb-seg">${parts.filter(p => p[1]).map(p => `<i style="flex:${p[1]};background:${p[2]}" title="${esc(p[0])}: ${p[1]}"></i>`).join('')}</div><div class="ov-kd-l">${parts.map(p => `<span><i style="background:${p[2]}"></i>${esc(p[0])} <b>${fmt(p[1])}</b></span>`).join('')}</div></div>`;
@@ -1538,6 +1580,7 @@
 
   function renderPendResume() {
     const el = $('ov-pend'); if (!el) return;
+    cancelScheduledCharts(el);
     const M = pendModel();
     if (!M.ok) { el.innerHTML = `<ul class="mini-list"><li class="empty">${RAW.pendukung && RAW.pendukung.error ? 'Sheet Unit Pendukung gagal dimuat' : 'Belum ada data unit pendukung'}</li></ul>`; return; }
     const top = count(M.pRows, M.pJenis).filter(x => x[0] !== '(kosong)').slice(0, 5);
@@ -1550,7 +1593,7 @@
       <tbody>${M.wil.map(w => { const pr = M.pRows.filter(r => r[M.pWil] === w), ar = M.aRows.filter(r => r[M.aWil] === w); return `<tr><td><b>${esc(w)}</b></td><td class="num"><b>${fmt(pr.length)}</b></td>${top.map(t => `<td class="num">${fmt(pr.filter(r => r[M.pJenis] === t[0]).length) || '<span class="dim">–</span>'}</td>`).join('')}<td class="num">${fmt(ar.length)}</td><td class="num">${ar.length ? fmt(avg(ar, M.aVol)) : '–'}</td></tr>`; }).join('')}</tbody>
       <tfoot><tr><td><b>Total</b></td><td class="num"><b>${fmt(M.pRows.length)}</b></td>${top.map(t => `<td class="num"><b>${fmt(t[1])}</b></td>`).join('')}<td class="num"><b>${fmt(M.aRows.length)}</b></td><td class="num"><b>${fmt(avg(M.aRows, M.aVol))}</b></td></tr></tfoot></table></div></div>
       <div style="text-align:right;margin-top:8px"><a href="#pendukung" class="btn btn-outline btn-sm" onclick="switchTab('pendukung');return false;">Buka analisa Unit Pendukung →</a></div>`;
-    requestAnimationFrame(() => drawStacked('ov-pend-chart', M.wil, M.jenis.map((j, i) => ({ label: j, data: M.wil.map(w => M.pRows.filter(r => r[M.pWil] === w && r[M.pJenis] === j).length), backgroundColor: PALETTE[i % PALETTE.length] })), 'unit'));
+    scheduleChartWork('ov-pend-chart', () => drawStacked('ov-pend-chart', M.wil, M.jenis.map((j, i) => ({ label: j, data: M.wil.map(w => M.pRows.filter(r => r[M.pWil] === w && r[M.pJenis] === j).length), backgroundColor: PALETTE[i % PALETTE.length] })), 'unit'));
   }
 
   // Chart batang berkelompok (grouped) dengan label nilai
@@ -1564,7 +1607,7 @@
     const chart = new Chart(ctx, {
       type: 'bar', data: { labels, datasets }, plugins: [groupValues],
       options: {
-        responsive: true, maintainAspectRatio: false, locale: 'id-ID', animation: { duration: 550, easing: 'easeOutQuart' }, layout: { padding: { top: 16 } },
+        responsive: true, maintainAspectRatio: false, locale: 'id-ID', animation: CHART_ANIMATION, devicePixelRatio: CHART_PIXEL_RATIO, layout: { padding: { top: 16 } },
         interaction: { intersect: false, mode: 'index' },
         plugins: {
           legend: { display: true, position: 'bottom', labels: { color: tc.text, boxWidth: 10, boxHeight: 10, usePointStyle: true, pointStyle: 'circle', padding: 10, font: { size: 11, weight: '600' } } },
@@ -1600,7 +1643,7 @@
     const chart = new Chart(ctx, {
       type: 'bar', data: { labels, datasets }, plugins: [stackTotals],
       options: {
-        responsive: true, maintainAspectRatio: false, locale: 'id-ID', animation: { duration: 550, easing: 'easeOutQuart' }, layout: { padding: { top: 18 } },
+        responsive: true, maintainAspectRatio: false, locale: 'id-ID', animation: CHART_ANIMATION, devicePixelRatio: CHART_PIXEL_RATIO, layout: { padding: { top: 18 } },
         interaction: { intersect: false, mode: 'index' },
         plugins: {
           legend: { display: true, position: 'bottom', labels: { color: tc.text, boxWidth: 10, boxHeight: 10, usePointStyle: true, pointStyle: 'circle', padding: 10, font: { size: 11, weight: '600' } } },

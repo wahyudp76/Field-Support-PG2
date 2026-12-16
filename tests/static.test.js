@@ -23,7 +23,7 @@ const exists = p => fs.existsSync(path.join(ROOT, p));
 console.log('\n== 1. Sintaks seluruh JavaScript ==');
 ['assets/js/config.js', 'assets/js/data.js', 'assets/js/edit.js', 'assets/js/app.js', 'sw.js',
  'tests/data.test.js', 'tests/contract.test.js', 'tests/fetch-priority.test.js', 'tests/autosync.test.js', 'tests/writeback.test.js', 'tests/pemeliharaan.test.js', 'tests/diag.test.js', 'tests/static.test.js', 'tests/run-all.js', 'tests/audit-regression.test.js', 'tests/nav-redesign.test.js',
- 'tests/ui-smoke.test.js', 'tests/theme-assets.test.js'].forEach(f => {
+ 'tests/ui-smoke.test.js', 'tests/theme-assets.test.js', 'tests/performance.test.js'].forEach(f => {
   let err = null;
   try { cp.execFileSync(process.execPath, ['--check', path.join(ROOT, f)], { stdio: 'pipe' }); } catch (e) { err = String(e.stderr || e.message); }
   ok(!err, f + ' lolos node --check', err);
@@ -53,7 +53,7 @@ const shell = (sw.match(/const SHELL = \[([\s\S]*?)\];/) || [])[1] || '';
 const shellLocal = [...shell.matchAll(/'(\.\/[^']+)'/g)].map(m => m[1].replace(/^\.\//, ''));
 shellLocal.forEach(f => ok(exists(f) || f === '' || f === 'manifest.webmanifest', 'shell: ' + f));
 manifest.icons.forEach(i => ok(exists(i.src.split('?')[0]), 'ikon manifest: ' + i.src.split('?')[0]));
-ok(manifest.icons.every(i => /\?v=89$/.test(i.src)), 'seluruh URL ikon PWA memakai versi cache-busting v89');
+ok(manifest.icons.every(i => /\?v=90$/.test(i.src)), 'seluruh URL ikon PWA memakai versi cache-busting v90');
 
 console.log('\n== 4. Navigasi, view & shortcut manifest ==');
 const sidebar = (html.match(/<nav class="sidebar"[\s\S]*?<\/nav>/) || [])[0] || '';

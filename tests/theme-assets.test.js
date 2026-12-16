@@ -1,5 +1,5 @@
 /* =====================================================================
- *  REGRESI PWA & PALET ANALITIK v89 (offline, tanpa jaringan)
+ *  REGRESI PWA & PALET ANALITIK v90 (offline, tanpa jaringan)
  *  Memastikan ikon PWA memakai warna light-aurora dan semua grafik tidak
  *  lagi memakai palet abu/muted v87. Jalankan: node tests/theme-assets.test.js
  * ===================================================================== */
@@ -47,7 +47,7 @@ ok(/href="data:image\/png;base64,[A-Za-z0-9+/=]+"/.test(svg), 'emblem resmi tran
 ok(!/__LOGO_DATA__|#888888|#999999/i.test(svg), 'placeholder dan latar abu lama tidak tertinggal');
 ok(manifest.theme_color === '#f5f7fc' && manifest.background_color === '#f5f7fc', 'warna shell PWA sama dengan latar tema terang');
 ok(/<meta name="theme-color" content="#f5f7fc">/.test(html), 'warna browser chrome mengikuti tema web');
-ok(/rel="manifest" href="manifest\.webmanifest\?v=89"/.test(html), 'manifest ikut diberi cache-buster v89');
+ok(/rel="manifest" href="manifest\.webmanifest\?v=90"/.test(html), 'manifest ikut diberi cache-buster v90');
 const expectedIcons = new Map([
   ['72x72', 72], ['96x96', 96], ['128x128', 128], ['144x144', 144], ['152x152', 152],
   ['192x192', 192], ['384x384', 384], ['512x512', 512]
@@ -65,7 +65,7 @@ manifest.icons.forEach(icon => {
   ok(validPng && width === wanted && height === wanted, `${file} PNG valid ${icon.sizes}`, `${width}x${height}`);
   const pixel = validPng ? pngFirstPixel(bytes) : null;
   ok(!!pixel && pixel[3] > 0 && (pixel[0] !== pixel[1] || pixel[1] !== pixel[2]), `${file} memiliki latar berwarna, bukan grayscale`, pixel ? pixel.slice(0, 3).join(',') : 'PNG RGBA 8-bit diperlukan');
-  ok(new URL(icon.src, 'https://local.test/').searchParams.get('v') === '89', `${file} URL ikon dibedakan untuk v89`);
+  ok(new URL(icon.src, 'https://local.test/').searchParams.get('v') === '90', `${file} URL ikon dibedakan untuk v90`);
 });
 ['apple-touch-icon.png', 'favicon-16.png', 'favicon-32.png'].forEach(file => {
   ok(exists(path.join('assets/icons', file)), `${file} tersedia`);
@@ -74,7 +74,7 @@ const ico = fs.readFileSync(path.join(ROOT, 'assets/icons/favicon.ico'));
 ok(ico.readUInt16LE(0) === 0 && ico.readUInt16LE(2) === 1 && ico.readUInt16LE(4) >= 2, 'favicon.ico berisi dua ukuran favicon');
 const shell = (sw.match(/const SHELL = \[([\s\S]*?)\];/) || [])[1] || '';
 manifest.icons.forEach(icon => ok(shell.includes('./' + icon.src.split('?')[0]), 'service worker cache ikon: ' + icon.src.split('?')[0]));
-ok(/VERSION = 'fs-pg2-v89'/.test(sw), 'service worker menggunakan cache v89');
+ok(/VERSION = 'fs-pg2-v90'/.test(sw), 'service worker menggunakan cache v90');
 
 console.log('\n== 2. Palet grafik light-aurora ==');
 const palette = (app.match(/const PALETTE = \[([\s\S]*?)\n  \];/) || [])[1] || '';

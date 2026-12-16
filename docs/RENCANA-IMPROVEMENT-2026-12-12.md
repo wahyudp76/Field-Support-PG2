@@ -204,3 +204,13 @@ python3 -m http.server 8080 --bind 0.0.0.0   # pratinjau tampilan (tahap 2+)
 | Mesin / Irrigator / catatan Pompa Sumur | 154 / 123 / 64 (56 pompa aktif) |
 | Pipa | 22.231 batang · 4.779 Poor/Reject (24,1% dari yang dinilai) |
 | PR #1 (audit) | ✅ MERGED ke `main` 10 Des 2026 23:05 UTC |
+
+## Lanjutan 16-12-2026 — Tahap 9: performa scroll & grafik (v90)
+
+Masukan pemilik: setelah redesain visual, scroll terasa kurang mulus dan web terasa lebih berat.
+
+**Diterapkan:** penghilangan backdrop blur dan animasi dekoratif tanpa henti, permukaan semi-opak yang lebih ringan, chart ditunda sampai mendekati viewport, motion/pixel ratio canvas disesuaikan dengan kemampuan perangkat, serta perbaikan konstruksi grafik garis agar tidak dirender dua kali. Cache aset/PWA dinaikkan ke **`?v=90` / `fs-pg2-v90`**.
+
+**Validasi:** `tests/performance.test.js` (14 pemeriksaan); `npm test` **13 suite / 647 pemeriksaan / 0 gagal**; UI smoke **36 cek × 2 viewport / 0 error / 0 warning**. Rincian perubahan: `docs/PERFORMA-UI-2026-12-16.md`. Uji jsdom bukan pengukuran FPS perangkat.
+
+**Batas aman:** lapisan UI dan dokumentasi saja. Tidak ada Apps Script, endpoint tulis, spreadsheet produksi, PIN, atau data yang disentuh.

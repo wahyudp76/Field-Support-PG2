@@ -2,7 +2,7 @@
  * - File aplikasi (HTML/CSS/JS): network-first → selalu versi terbaru, fallback cache saat offline
  * - Ikon & library CDN: cache-first (jarang berubah)
  * - Data Google Sheets: network-first, simpan salinan terakhir untuk mode offline */
-const VERSION = 'fs-pg2-v89';
+const VERSION = 'fs-pg2-v90';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './assets/css/style.css', './assets/js/config.js', './assets/js/data.js', './assets/js/app.js', './assets/js/edit.js',
   './assets/icons/favicon.svg', './assets/icons/favicon.ico', './assets/icons/favicon-16.png', './assets/icons/favicon-32.png',
   './assets/icons/apple-touch-icon.png', './assets/icons/icon-72.png', './assets/icons/icon-96.png', './assets/icons/icon-128.png',
