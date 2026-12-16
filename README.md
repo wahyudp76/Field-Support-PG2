@@ -20,7 +20,7 @@ Dashboard web interaktif (PWA) untuk memonitor operasional irigasi PG 2. Data **
 | 🗺️ Peta | Titik sumber air PG2 berkoordinat (Leaflet + fallback SVG), tautan ke unit terpasang & peringatan data |
 | 🕘 Riwayat | Timeline pemasangan / pindah / tarik / tukar unit & pindah pompa dari sheet log |
 
-Setiap tab bertabel: filter checklist per kolom kunci, pencarian, sort klik header, pagination, klik baris → detail lengkap, freeze kolom, mode kolom ringkas, export CSV (hasil filter), badge & chip berwarna. Di header tersedia pencarian global (`/` atau Ctrl+K), **📋 Ringkasan harian** siap kirim WhatsApp, **⚠️ peringatan data**, **⬇ Export CSV**, dan **⟳ Sync**. Tampilan memakai **satu tema terang monokrom**. **Tanpa auto-refresh** (`autoRefreshMs = 0`): data diperbarui saat halaman dibuka/reload atau saat tombol Sync ditekan.
+Setiap tab bertabel: filter checklist per kolom kunci, pencarian, sort klik header, pagination, klik baris → detail lengkap, freeze kolom, mode kolom ringkas, export CSV (hasil filter), badge & chip berwarna. Di header tersedia pencarian global (`/` atau Ctrl+K), **📋 Ringkasan harian** siap kirim WhatsApp, **⚠️ peringatan data**, **⬇ Export CSV**, dan **⟳ Sync**. Tampilan memakai **light aurora glass** dengan aksen biru, cyan, teal, dan violet. **Tanpa auto-refresh** (`autoRefreshMs = 0`): data diperbarui saat halaman dibuka/reload atau saat tombol Sync ditekan.
 
 ## PWA (Installable)
 
@@ -131,7 +131,7 @@ Kode Air yang dipakai lebih dari satu titik **tidak** diperingatkan (satu lebung
 - Ganti ID spreadsheet / nama sheet → `assets/js/config.js`
 - Ubah kolom filter, KPI, atau grafik → objek `CONFIG` di `assets/js/app.js`
 - Ubah prioritas unduh sheet besar → `fetchPriority` di `assets/js/config.js` (petunjuk untuk browser; aman dikosongkan)
-- Ubah warna / tema → variabel CSS di `assets/css/style.css` (satu tema terang; `?v=` di `index.html` dan `VERSION` di `sw.js` wajib dinaikkan berbarengan)
+- Ubah warna / tema → variabel CSS di `assets/css/style.css` dan token analitik `CHART_COLOR` di `assets/js/app.js` (`?v=` di `index.html`, manifest PWA, dan `VERSION` di `sw.js` wajib dinaikkan berbarengan)
 - Periksa regresi sebelum push → `node tests/run-all.js`
 
 ## Menjalankan Lokal
@@ -201,4 +201,5 @@ Di panel detail unit terpasang → **🔁 Tukar Unit**. Dua mode: *Tukar dengan 
 - **Tahap 5 (13-12-2026):** `?diag=1` menyediakan pengukuran payload per sheet sebagai **prasyarat** evaluasi 3c (kanal baca tetap CSV publik). Upgrade workflow Pages ke aksi native Node 24 **sudah diterapkan** setelah izin `workflows` diberikan pada GitHub App `arena-ai-coding-agent`; arsip patch tetap di `docs/PATCH-PAGES-NODE24-2026-12-13.diff`. Keputusan JSON/izin baca serta uji tulis Tahap 4 masih menunggu pemilik. Versi saat Tahap 5: **`?v=86` / `fs-pg2-v86`**. Rincian: `docs/RENCANA-IMPROVEMENT-2026-12-12.md` + `docs/VERIFIKASI-DEPLOY-2026-12-13.md` §9.
 - **Tahap 6 (13-12-2026):** audit menyeluruh kebenaran data spreadsheet ↔ web, kualitas sinkronisasi, stabilitas, performa, tampilan mobile/desktop, dan smoke test tombol. Dua bug senyap diperbaiki (`src=` snapshot Trend selalu `sync`; ukuran halaman `localStorage` rusak tidak menyelaraskan state), helper murni + suite regresi baru ditambahkan. Versi **`?v=87` / `fs-pg2-v87`**. `npm test` → **9 suite / 438 pemeriksaan / 0 gagal**; `npm run test:ui` → **19 cek × 2 viewport / 0 error** (butuh `npm i`). Laporan: `docs/AUDIT-MENYELURUH-2026-12-13.md`.
 - **Tahap 7 (13-12-2026):** redesain tampilan sesuai pilihan pemilik — sidebar desktop + bottom nav HP, tema **light aurora glass**, dan sprite **SVG garis inline** untuk navigasi/tombol/KPI. Strip 10 tab lama dihapus, tetapi 10 view, hash, shortcut PWA, filter, chart, handler tulis-balik, dan sinkron manual tetap dipertahankan. Versi **`?v=88` / `fs-pg2-v88`**. `npm test` → **10 suite / 483 pemeriksaan / 0 gagal**; `npm run test:ui` → **36 cek × 2 viewport / 0 error / 0 warning / 0 POST** (butuh `npm i`). Rincian: `docs/REDESAIN-UI-2026-12-13.md`.
+- **Tahap 8 (16-12-2026):** ikon PWA direfresh dengan latar aurora biru–cyan–violet, emblem resmi tetap dipertahankan, warna `theme_color`/`background_color` diselaraskan, dan seluruh ukuran ikon + favicon dicache oleh service worker. Palet grafik Overview, Sumur Bor, Pipa, Pendukung, Riwayat, dan Peta diganti ke tone tema baru; alias warna konfigurasi lama tetap aman. Versi **`?v=89` / `fs-pg2-v89`**. Tes aset/tema baru: `tests/theme-assets.test.js`; rincian: `docs/TEMA-PWA-GRAFIK-2026-12-16.md`.
 - Peningkatan Tahap 1–3b (dokumentasi + tes, aksesibilitas, prioritas unduh, auto-sync ops-in) dikirim ke `main` melalui **PR #2**: https://github.com/wahyudp76/Field-Support-PG2/pull/2 (status & riwayat merge lihat di tautan tersebut).

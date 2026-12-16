@@ -61,7 +61,7 @@ ok(/@media\(max-width:380px\)/.test(css), 'breakpoint layar sangat kecil 380px a
 ok(/@media\(pointer:coarse\)/.test(css), 'aturan pointer sentuh ada');
 ok(/min-height:44px/.test(css), 'target sentuh utama >= 44px');
 ok(/prefers-reduced-motion:reduce/.test(css), 'preferensi kurangi gerakan dihormati');
-ok(!/\.tabs\{/.test(css) && !/\.tab\{/.test(css), 'strip tab lama tidak dipakai lagi (v88)');
+ok(!/\.tabs\{/.test(css) && !/\.tab\{/.test(css), 'strip tab lama tidak dipakai lagi (v89)');
 ok(/\.sidebar\{[^}]*position:fixed/.test(css), 'sidebar desktop menggantikan strip tab');
 ok(/@media\(max-width:900px\)[\s\S]*?\.bottom-nav\{display:grid\}/.test(css), 'bottom nav mobile aktif <= 900px');
 ok(/scrollbar-width:thin/.test(css), 'indikator gulir sidebar desktop terlihat');

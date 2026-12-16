@@ -174,6 +174,18 @@ Permintaan pemilik: tampilan yang ada terlalu jadul; ganti tab yang terlalu bany
 
 Regresi: `npm test` → **10 suite / 483 pemeriksaan / 0 gagal**; `npm run test:ui` → **36 cek × 2 viewport / 0 error / 0 warning / 0 POST**; `git diff --check` bersih. Rincian: `docs/REDESAIN-UI-2026-12-13.md`.
 
+## Lanjutan 16-12-2026 — Tahap 8: ikon PWA & palet grafik (v89)
+
+Masukan pemilik: ikon PWA masih abu-abu walau UI sudah menjadi light aurora, dan sebagian grafik masih memakai tone palet lama.
+
+**Diterapkan:**
+- Ikon PWA/favicons/Apple touch dibuat ulang dengan gradasi biru–cyan–violet dan emblem resmi putih tetap utuh; ikon maskable menggunakan background penuh tanpa frame agar aman saat dipotong launcher.
+- `manifest.webmanifest` memakai `theme_color` dan `background_color` light, URL manifest + semua ikon diberi `?v=89`; cache service worker v89 memuat semua ukuran ikon.
+- Palet grafik di `assets/js/app.js` disatukan dalam token `CHART_COLOR` / `PALETTE`; warna seri, status, garis trend, bar Sumur Bor/Pipa, Pendukung, Riwayat, dan marker peta mengikuti tone baru. Alias warna lama dipertahankan hanya untuk kompatibilitas konfigurasi.
+- Tes offline baru `tests/theme-assets.test.js` memeriksa manifest, signature/dimensi PNG, cache service worker, dan pencegahan palet lama. Tidak ada perubahan semantik data.
+
+**Batas aman:** repo/presentasi saja. Tidak ada Apps Script, endpoint tulis, spreadsheet produksi, PIN, atau data yang disentuh.
+
 ## Cara verifikasi tiap tahap
 
 ```bash

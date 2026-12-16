@@ -18,9 +18,10 @@ const suites = [
   ['Diagnostik payload ops-in (prasyarat 3c)', 'diag.test.js'],
   ['Integritas build (versi, navigasi, aset, sintaks)', 'static.test.js'],
   ['Regresi audit menyeluruh (helper, snapshot, CSS)', 'audit-regression.test.js'],
-  ['Redesain navigasi v88 (sidebar, bottom nav, ikon inline)', 'nav-redesign.test.js']
+  ['Tema PWA & palet grafik v89 (ikon, manifest, chart)', 'theme-assets.test.js'],
+  ['Redesain navigasi v89 (sidebar, bottom nav, ikon inline)', 'nav-redesign.test.js']
 ];
-// Smoke UI butuh jsdom (npm i). Opsional: tetap 10 suite bila dependensi belum ada.
+// Smoke UI butuh jsdom (npm i). Opsional: 11 suite offline bila dependensi belum ada.
 if (fs.existsSync(path.join(__dirname, '..', 'node_modules', 'jsdom'))) {
   suites.push(['Smoke UI & tombol desktop/mobile (jsdom)', 'ui-smoke.test.js']);
 }
