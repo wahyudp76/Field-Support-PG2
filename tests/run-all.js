@@ -16,10 +16,11 @@ const suites = [
   ['Kontrak tulis-balik (dry-run, tanpa jaringan)', 'writeback.test.js'],
   ['Pemeliharaan Apps Script (dry-run spreadsheet tiruan)', 'pemeliharaan.test.js'],
   ['Diagnostik payload ops-in (prasyarat 3c)', 'diag.test.js'],
-  ['Integritas build (versi, tab, aset, sintaks)', 'static.test.js'],
-  ['Regresi audit menyeluruh (helper, snapshot, CSS)', 'audit-regression.test.js']
+  ['Integritas build (versi, navigasi, aset, sintaks)', 'static.test.js'],
+  ['Regresi audit menyeluruh (helper, snapshot, CSS)', 'audit-regression.test.js'],
+  ['Redesain navigasi v88 (sidebar, bottom nav, ikon inline)', 'nav-redesign.test.js']
 ];
-// Smoke UI butuh jsdom (npm i). Opsional: tetap 9 suite bila dependensi belum ada.
+// Smoke UI butuh jsdom (npm i). Opsional: tetap 10 suite bila dependensi belum ada.
 if (fs.existsSync(path.join(__dirname, '..', 'node_modules', 'jsdom'))) {
   suites.push(['Smoke UI & tombol desktop/mobile (jsdom)', 'ui-smoke.test.js']);
 }

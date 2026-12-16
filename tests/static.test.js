@@ -22,7 +22,8 @@ const exists = p => fs.existsSync(path.join(ROOT, p));
 
 console.log('\n== 1. Sintaks seluruh JavaScript ==');
 ['assets/js/config.js', 'assets/js/data.js', 'assets/js/edit.js', 'assets/js/app.js', 'sw.js',
- 'tests/data.test.js', 'tests/contract.test.js', 'tests/fetch-priority.test.js', 'tests/autosync.test.js', 'tests/writeback.test.js', 'tests/pemeliharaan.test.js', 'tests/diag.test.js', 'tests/static.test.js', 'tests/run-all.js'].forEach(f => {
+ 'tests/data.test.js', 'tests/contract.test.js', 'tests/fetch-priority.test.js', 'tests/autosync.test.js', 'tests/writeback.test.js', 'tests/pemeliharaan.test.js', 'tests/diag.test.js', 'tests/static.test.js', 'tests/run-all.js', 'tests/audit-regression.test.js', 'tests/nav-redesign.test.js',
+ 'tests/ui-smoke.test.js'].forEach(f => {
   let err = null;
   try { cp.execFileSync(process.execPath, ['--check', path.join(ROOT, f)], { stdio: 'pipe' }); } catch (e) { err = String(e.stderr || e.message); }
   ok(!err, f + ' lolos node --check', err);
@@ -54,16 +55,19 @@ shellLocal.forEach(f => ok(exists(f) || f === '' || f === 'manifest.webmanifest'
 manifest.icons.forEach(i => ok(exists(i.src), 'ikon manifest: ' + i.src));
 
 console.log('\n== 4. Navigasi, view & shortcut manifest ==');
-const tabs = [...html.matchAll(/class="tab[^"]*"\s+data-tab="([^"]+)"/g)].map(m => m[1]);
+const sidebar = (html.match(/<nav class="sidebar"[\s\S]*?<\/nav>/) || [])[0] || '';
+const tabs = [...sidebar.matchAll(/class="[^"]*nav-item[^"]*"\s+data-tab="([^"]+)"/g)].map(m => m[1]);
 const views = [...html.matchAll(/id="view-([a-z]+)"/g)].map(m => m[1]);
-ok(tabs.length === 10, 'jumlah tab = 10', String(tabs.length));
+ok(tabs.length === 10, 'jumlah item navigasi sidebar = 10', String(tabs.length));
+ok(new Set(tabs).size === 10, 'ID item navigasi sidebar unik');
+ok(!/class="tabs"/.test(html), 'strip tab lama sudah dihapus');
 ok(views.includes('overview'), 'Overview punya view statis di index.html');
-tabs.forEach(t => ok(t === 'overview' || views.includes(t), `tab "${t}" punya #view-${t}`));
+tabs.forEach(t => ok(t === 'overview' || views.includes(t), `halaman "${t}" punya #view-${t}`));
 const badShortcuts = manifest.shortcuts.filter(s => {
   const m = (s.url || '').match(/#([a-z]+)$/);
   return !m || !tabs.includes(m[1]);
 });
-ok(badShortcuts.length === 0, 'semua shortcut manifest menunjuk tab yang ada', badShortcuts.map(s => s.url).join(', '));
+ok(badShortcuts.length === 0, 'semua shortcut manifest menunjuk halaman yang ada', badShortcuts.map(s => s.url).join(', '));
 ok(manifest.start_url === '/Field-Support-PG2/' && manifest.scope === '/Field-Support-PG2/', 'start_url/scope manifest sesuai GitHub Pages');
 
 console.log('\n== 5. Kebersihan UI (regresi audit) ==');

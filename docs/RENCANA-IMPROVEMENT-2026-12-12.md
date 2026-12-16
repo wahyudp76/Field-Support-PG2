@@ -160,6 +160,20 @@ Permintaan pemilik: uji kebenaran data spreadsheet ↔ web, kualitas sync, stabi
 
 Regresi: `npm test` → **9 suite / 438 pemeriksaan / 0 gagal**; `npm run test:ui` → **38 cek / 0 error / 0 warning**. Rincian: `docs/AUDIT-MENYELURUH-2026-12-13.md` + `docs/VERIFIKASI-DEPLOY-2026-12-13.md` §10.
 
+## Lanjutan 13-12-2026 — Tahap 7: redesain navigasi & visual (v88)
+
+Permintaan pemilik: tampilan yang ada terlalu jadul; ganti tab yang terlalu banyak dengan navigation bar, serta buat tampilan lebih modern, elegan, dan futuristik termasuk ikonnya. Pilihan yang disetujui: **sidebar desktop + bottom nav HP**, **light aurora glass**, **SVG garis inline**, lalu commit/PR/merge.
+
+**Diterapkan (repo only, tanpa menyentuh produksi):**
+- Strip 10 tab lama diganti sidebar kaca desktop; mobile memakai bottom bar 5 target (4 halaman utama + **Lainnya**) dan bottom sheet berisi semua 10 halaman.
+- `switchTab()` kini menyelaraskan `.nav-item` di tiga permukaan navigasi, lengkap dengan `aria-current`, `aria-expanded`, `aria-hidden`, Escape, scrim, hashchange, dan resize.
+- Sprite SVG inline menggantikan emoji/CDN pada navigasi, header, tombol, kartu KPI, pencarian global, riwayat, dan kontrol peta. Alias emoji lama tetap didukung saat render sehingga konfigurasi KPI tidak berubah.
+- Sistem visual baru: latar aurora, panel glass, tipografi lebih rapi, aksen biru–cyan–ungu, radius lebih besar, serta penghormatan `prefers-reduced-motion`.
+- 10 view ID, handler lama, shortcut PWA, lazy rendering, cache offline, parser CSV, KPI, dan `autoRefreshMs:0` tetap dipertahankan. Tidak ada perubahan `Code.gs`, PIN, `writeApi.url`, atau data spreadsheet.
+- Suite baru `tests/nav-redesign.test.js` (38 cek) ditambahkan; selector `.tab` di tes statis/audit/smoke diperbarui; versi aset **`?v=88` ↔ `fs-pg2-v88`**.
+
+Regresi: `npm test` → **10 suite / 483 pemeriksaan / 0 gagal**; `npm run test:ui` → **36 cek × 2 viewport / 0 error / 0 warning / 0 POST**; `git diff --check` bersih. Rincian: `docs/REDESAIN-UI-2026-12-13.md`.
+
 ## Cara verifikasi tiap tahap
 
 ```bash

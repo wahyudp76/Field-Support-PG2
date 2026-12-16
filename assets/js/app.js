@@ -33,6 +33,46 @@
 
   /* ---------- helper ---------- */
   const $ = id => document.getElementById(id);
+  /* Ikon garis SVG inline: dipakai nav, tombol, kartu KPI, pencarian & peta.
+     Alias emoji→nama membuat data konfigurasi lama tetap bisa dipakai tanpa
+     mengubah semantik KPI, sementara semua ikon yang tampil seragam. */
+  const ICON_ALIAS = {
+    '🚜':'unit','✅':'check','🛠':'tool','📍':'pin','⚙':'gear','💦':'droplets','📝':'note',
+    '🌊':'water','🏞':'water','🕳':'well','🔄':'sync','📐':'chart','📏':'chart','📈':'chart',
+    '🛢':'well','🧱':'layers','🟠':'circle','⏰':'clock','🏭':'unit','⏸':'clock',
+    '🔴':'circle','📊':'grid','🔩':'pipe','🕘':'history','🗺':'map','🚛':'truck','🚚':'truck',
+    '🧲':'pipe','🧵':'pipe','♻':'sync','📦':'box','🟢':'circle','🟡':'circle','🧩':'box',
+    '🏢':'unit','🏷':'note','➕':'plus','➡':'arrow-right','🔧':'tool',
+    '🔁':'swap','✏':'edit','⚠':'warning','ℹ':'info',
+    '🛰':'satellite','📄':'report','🔵':'circle','🟦':'well','🎯':'target','📲':'install',
+    '📋':'report','🔍':'search','⬇':'download','⟳':'sync','✕':'close','✖':'close',
+    '📤':'share','💬':'share','ⓘ':'info','✔':'check','⤢':'expand'
+  };
+  const svgIcon = (name, cls = '') => {
+    const safe = String(name || 'sparkle').toLowerCase().replace(/[^a-z0-9-]/g, '');
+    return `<svg class="ico ${cls}" aria-hidden="true" focusable="false"><use href="#i-${safe || 'sparkle'}"></use></svg>`;
+  };
+  const ico = svgIcon;
+  const uiIcon = (value, cls = '') => {
+    const raw = String(value ?? '').replace(/\uFE0F/g, '');
+    if (raw.startsWith('@')) return svgIcon(raw.slice(1), cls);
+    const found = Array.from(raw).find(ch => ICON_ALIAS[ch]);
+    return svgIcon(ICON_ALIAS[found] || 'sparkle', cls);
+  };
+  const setBadge = (k, text, title) => document.querySelectorAll('[data-badge]').forEach(el => {
+    if (el.dataset.badge !== k) return;
+    el.textContent = text;
+    if (title != null) el.title = title;
+  });
+  function setMoreNav(open) {
+    const sheet = $('moreSheet'), btn = $('moreBtn'), scrim = $('moreScrim');
+    document.body.classList.toggle('nav-more-open', !!open);
+    if (sheet) sheet.setAttribute('aria-hidden', String(!open));
+    if (scrim) scrim.setAttribute('aria-hidden', String(!open));
+    if (btn) btn.setAttribute('aria-expanded', String(!!open));
+  }
+  const closeMoreNav = () => setMoreNav(false);
+  window.closeMoreNav = closeMoreNav;
   const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
   const cssId = s => String(s).replace(/[^a-z0-9]/gi, '_');
   const uniq = (rows, k) => [...new Set(rows.map(r => r[k]).filter(v => v !== '' && v != null))];
@@ -344,14 +384,14 @@
       s.stale = false; RAW[k] = s;
       if (s.error) errs.push(s.name + ': ' + s.error);
       if (!state[k]) state[k] = newState(k);
-      $('badge-' + k).textContent = fmt(k === 'sumur' ? s.rows.filter(r => r['Status Catatan'] === 'Aktif').length : s.rows.length);
-      if (k === 'sumur') $('badge-' + k).title = fmt(s.rows.length) + ' catatan di sheet Pompa Sumur · angka = pompa aktif (Ada Pompa di Sumber Air)';
+      setBadge(k, fmt(k === 'sumur' ? s.rows.filter(r => r['Status Catatan'] === 'Aktif').length : s.rows.length));
+      if (k === 'sumur') setBadge(k, fmt(s.rows.filter(r => r['Status Catatan'] === 'Aktif').length), fmt(s.rows.length) + ' catatan di sheet Pompa Sumur · angka = pompa aktif (Ada Pompa di Sumber Air)');
       built[k] = false; // dibangun ulang saat tab dibuka (lazy)
       dirty[k] = true;
     });
     relationalChecks();
     updateIssues();
-    try { if ($('badge-riwayat')) $('badge-riwayat').textContent = fmt(histModel(true).ev.length); if ($('badge-peta')) $('badge-peta').textContent = fmt(mapModel(true).pts.length); } catch (e) { console.warn(e); }
+    try { setBadge('riwayat', fmt(histModel(true).ev.length)); setBadge('peta', fmt(mapModel(true).pts.length)); } catch (e) { console.warn(e); }
     renderOverview();
     if (currentTab !== 'overview') ensureView(currentTab);
     const t = d.generatedAt, allKept = kept.length === Object.keys(CONFIG).length;
@@ -371,7 +411,18 @@
   window.switchTab = function (t) {
     if (!t || (t !== 'overview' && !CONFIG[t])) t = 'overview';
     currentTab = t; if (location.hash !== '#' + t) history.replaceState(null, '', '#' + t);
-    document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x.dataset.tab === t));
+    document.querySelectorAll('.nav-item').forEach(x => {
+      const on = x.dataset.tab === t;
+      x.classList.toggle('active', on);
+      if (on) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current');
+    });
+    const hasBottomItem = [...document.querySelectorAll('.bottom-nav .nav-item')].some(x => x.dataset.tab === t);
+    const moreBtn = $('moreBtn');
+    if (moreBtn) {
+      moreBtn.classList.toggle('active', !hasBottomItem);
+      if (!hasBottomItem) moreBtn.setAttribute('aria-current', 'true'); else moreBtn.removeAttribute('aria-current');
+    }
+    closeMoreNav();
     document.querySelectorAll('.view').forEach(x => x.classList.toggle('active', x.id === 'view-' + t));
     closeAllDropdowns();
     if (t !== 'overview') ensureView(t);
@@ -389,7 +440,7 @@
   /* ---------- build view ---------- */
   function buildView(k) {
     const cfg = CONFIG[k], data = RAW[k], el = $('view-' + k);
-    if (data.error) { el.innerHTML = `<div class="alert">⚠️ Sheet "<b>${esc(data.name)}</b>" gagal dimuat: ${esc(data.error)}</div>`; return; }
+    if (data.error) { el.innerHTML = `<div class="alert">${ico('warning')} Sheet "<b>${esc(data.name)}</b>" gagal dimuat: ${esc(data.error)}</div>`; return; }
     if (cfg.custom === 'pipa') return buildPipa();
     if (cfg.custom === 'pendukung') return buildPend();
     if (cfg.custom === 'riwayat') return buildHist();
@@ -403,23 +454,23 @@
     el.innerHTML = `
       <div class="kpis" id="${k}-kpis"></div>
       <div class="filters">
-        <div class="fgroup search"><label>🔍 Cari</label><input type="text" id="${k}-search" placeholder="Cari kode, lokasi, keterangan… (Enter)" autocomplete="off"></div>
+        <div class="fgroup search"><label>${ico('search')} Cari</label><input type="text" id="${k}-search" placeholder="Cari kode, lokasi, keterangan… (Enter)" autocomplete="off"></div>
         ${filters.map(f => `<div class="fgroup"><label title="${esc(f)}">${esc(f)}</label><div class="ms" data-f="${esc(f)}" id="${k}-ms-${cssId(f)}"><button type="button" class="ms-btn"><span class="ms-txt">Semua</span><span class="ms-caret">▾</span></button><div class="ms-dd"></div></div></div>`).join('')}
-        <div class="fgroup" style="flex:0;min-width:auto"><label>&nbsp;</label><button class="btn btn-outline" id="${k}-reset">✕ Reset</button></div>
+        <div class="fgroup" style="flex:0;min-width:auto"><label>&nbsp;</label><button class="btn btn-outline" id="${k}-reset">${ico('close')} Reset</button></div>
       </div>
       <div class="active-filters" id="${k}-af"></div>
       ${k === 'sumur' ? '<div class="sumur-dash" id="sumur-resume"></div>' : ''}
       ${k === 'detail' ? trendCardHTML('detail') : ''}
       <div class="charts">${cfg.charts.map(c => `<div class="card"><h3>${esc(c.title)}</h3><div class="chart-box"><canvas id="${k}-${c.id}"></canvas></div></div>`).join('')}</div>
       <div class="tbl-head">
-        <h3>${cfg.icon} ${esc(cfg.title)}</h3>
+        <h3>${uiIcon(cfg.icon)} ${esc(cfg.title)}</h3>
         <div class="tbl-tools">
           <span class="info" id="${k}-info"></span>
-          ${k === 'detail' && window.FSEdit ? '<button class="btn btn-primary" type="button" id="detail-install" onclick="FSEdit.install()" title="Tambah baris unit baru di sheet Detail Terpasang">➕ Pasang Unit</button>' : ''}
-          ${k === 'sumber' && window.FSEdit ? '<button class="btn btn-primary" type="button" id="sumber-pump" onclick="FSEdit.pump()" title="Pindah / ubah ketersediaan pompa sumur bor (kolom Pompa di sheet Sumber Air)">🔄 Pindah Pompa Sumur</button>' : ''}
-          ${k === 'sumur' && window.FSEdit ? '<button class="btn btn-primary" type="button" id="sumur-sync" onclick="FSEdit.syncSumur()" title="Tambahkan catatan untuk sumur ber-pompa (Sumber Air) yang belum ada di sheet Pompa Sumur">🔄 Sinkron dari Sumber Air</button>' : ''}
-          ${cfg.compactCols ? `<label class="ps switch" title="Tampilkan hanya kolom utama; matikan untuk melihat semua kolom komponen"><input type="checkbox" id="${k}-compact" checked> 📋 Kolom ringkas</label>` : ''}
-          <label class="ps switch" title="Bekukan kolom kiri s.d. ${esc(cfg.freezeUntil || '')}"><input type="checkbox" id="${k}-freeze" ${cfg.freezeUntil ? 'checked' : 'disabled'}> 🧊 Freeze kolom</label>
+          ${k === 'detail' && window.FSEdit ? `<button class="btn btn-primary" type="button" id="detail-install" onclick="FSEdit.install()" title="Tambah baris unit baru di sheet Detail Terpasang">${ico('plus')} Pasang Unit</button>` : ''}
+          ${k === 'sumber' && window.FSEdit ? `<button class="btn btn-primary" type="button" id="sumber-pump" onclick="FSEdit.pump()" title="Pindah / ubah ketersediaan pompa sumur bor (kolom Pompa di sheet Sumber Air)">${ico('sync')} Pindah Pompa Sumur</button>` : ''}
+          ${k === 'sumur' && window.FSEdit ? `<button class="btn btn-primary" type="button" id="sumur-sync" onclick="FSEdit.syncSumur()" title="Tambahkan catatan untuk sumur ber-pompa (Sumber Air) yang belum ada di sheet Pompa Sumur">${ico('sync')} Sinkron dari Sumber Air</button>` : ''}
+          ${cfg.compactCols ? `<label class="ps switch" title="Tampilkan hanya kolom utama; matikan untuk melihat semua kolom komponen"><input type="checkbox" id="${k}-compact" checked> ${ico('report')} Kolom ringkas</label>` : ''}
+          <label class="ps switch" title="Bekukan kolom kiri s.d. ${esc(cfg.freezeUntil || '')}"><input type="checkbox" id="${k}-freeze" ${cfg.freezeUntil ? 'checked' : 'disabled'}> ${ico('layers')} Freeze kolom</label>
           <label class="ps">Tampilkan <select id="${k}-size">${PAGE_SIZES.map(s => `<option value="${s}">${s}</option>`).join('')}</select> baris</label>
         </div>
       </div>
@@ -492,7 +543,7 @@
   function syncMsButtons(k) { document.querySelectorAll(`#view-${k} .ms`).forEach(ms => syncMsButton(k, ms)); }
   function closeAllDropdowns() { document.querySelectorAll('.ms.open').forEach(m => m.classList.remove('open')); }
   document.addEventListener('click', closeAllDropdowns);
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeAllDropdowns(); closeModal(); if (window.closeIssues) closeIssues(); if (window.closeGlobalSearch) closeGlobalSearch(); if (window.closeReport) closeReport(); } });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeMoreNav(); closeAllDropdowns(); closeModal(); if (window.closeIssues) closeIssues(); if (window.closeGlobalSearch) closeGlobalSearch(); if (window.closeReport) closeReport(); } });
 
   /* ---------- filter / sort ---------- */
   function filtered(k, skipField) {
@@ -527,17 +578,17 @@
     if (CONFIG[k].custom === 'peta') return renderMap();
     const cfg = CONFIG[k], rows = filtered(k), s = state[k], headers = viewHeaders(k);
 
-    $(k + '-kpis').innerHTML = cfg.kpis.map(x => `<div class="kpi" style="--c:${mono(x.c)}"><div class="icon">${x.icon}</div><div class="val">${x.fn(rows)}</div><div class="lbl">${x.label}</div>${x.sub && x.sub(rows) ? `<div class="sub">${esc(x.sub(rows))}</div>` : ''}</div>`).join('');
+    $(k + '-kpis').innerHTML = cfg.kpis.map(x => `<div class="kpi" style="--c:${mono(x.c)}"><div class="icon">${uiIcon(x.icon)}</div><div class="val">${x.fn(rows)}</div><div class="lbl">${x.label}</div>${x.sub && x.sub(rows) ? `<div class="sub">${esc(x.sub(rows))}</div>` : ''}</div>`).join('');
 
     if (k === 'sumur') renderSumurResume(rows);
     if (k === 'detail') renderTrend('detail');
     // chip filter aktif
     const af = [];
     Object.entries(s.filters).forEach(([f, set]) => set && set.size && (set.size <= 3
-      ? [...set].forEach(v => af.push(`<span class="chip chip-blue" data-f="${esc(f)}" data-v="${esc(v)}" title="Hapus">${esc(f)}: <b>${esc(v)}</b> ✕</span>`))
-      : af.push(`<span class="chip chip-blue" data-f="${esc(f)}" title="Hapus semua">${esc(f)}: <b>${set.size} nilai</b> ✕</span>`)));
-    if (s.search) af.push(`<span class="chip chip-purple">🔍 "${esc(s.search)}"</span>`);
-    if (s.skipped && s.skipped.length) af.push(`<span class="chip chip-amber" title="Filter bawaan tab ini tidak diterapkan karena tidak ada baris yang cocok — semua baris ditampilkan">ⓘ bawaan tidak ditemukan: ${esc(s.skipped.join(' · '))}</span>`);
+      ? [...set].forEach(v => af.push(`<span class="chip chip-blue" data-f="${esc(f)}" data-v="${esc(v)}" title="Hapus">${esc(f)}: <b>${esc(v)}</b> ${ico('close')}</span>`))
+      : af.push(`<span class="chip chip-blue" data-f="${esc(f)}" title="Hapus semua">${esc(f)}: <b>${set.size} nilai</b> ${ico('close')}</span>`)));
+    if (s.search) af.push(`<span class="chip chip-purple">${ico('search')} "${esc(s.search)}"</span>`);
+    if (s.skipped && s.skipped.length) af.push(`<span class="chip chip-amber" title="Filter bawaan tab ini tidak diterapkan karena tidak ada baris yang cocok — semua baris ditampilkan">${ico('info')} bawaan tidak ditemukan: ${esc(s.skipped.join(' · '))}</span>`);
     if (CONFIG[k].defaultFilters && af.length) af.push(`<span class="chip chip-gray" title="Filter bawaan tab ini: ${esc(Object.entries(CONFIG[k].defaultFilters).map(([f, v]) => f + ' = ' + v.join('/')).join(' · '))}. Klik ✕ pada chip untuk melihat semua PG; tombol Reset mengembalikan ke bawaan">ⓘ bawaan: ${esc(Object.entries(CONFIG[k].defaultFilters).map(([f, v]) => v.length > 3 ? f + ' ' + v[0] + '–' + v[v.length - 1] : v.join('/')).join(' · '))}</span>`);
     $(k + '-af').innerHTML = af.join('');
 
@@ -634,11 +685,11 @@
     const r = RAW[k].rows.find(x => x._i === i); if (!r) return;
     const title = r['Kode Unit'] || r['KODE UNIT'] || r['Kode Engine'] || r['Kode Baru'] || (r['LOKASI'] ? 'Pompa Sumur ' + r['LOKASI'] + (r['Kode Sumur'] ? ' · ' + r['Kode Sumur'] : '') : '') || CONFIG[k].title;
     $('modalTitle').textContent = CONFIG[k].icon + ' ' + title;
-    const editBar = k === 'detail' && window.FSEdit ? `<div class="kv edit-bar"><span>Pindahkan unit ini ke lokasi lain — perubahan langsung ditulis ke sheet <b>Detail Terpasang</b> (butuh PIN).</span><button class="btn btn-outline" type="button" onclick="FSEdit.swap(${r._i}, this.dataset.k)" data-k="${esc(String(r['Kode Engine'] || '') + '|' + String(r['Lokasi'] || '') + '|' + (r._row || r._i + 2))}" title="Tukar engine/irigator dengan lokasi lain, atau ganti dengan unit standby">🔁 Tukar Unit</button><button class="btn btn-primary" type="button" onclick="FSEdit.open(${r._i}, this.dataset.k)" data-k="${esc(String(r['Kode Engine'] || '') + '|' + String(r['Lokasi'] || '') + '|' + (r._row || r._i + 2))}">✏️ Pindah Unit</button></div>` : '';
-    const pumpBar = k === 'sumber' && window.FSEdit && /deep|sumur|bor/i.test(r['Jenis Sumber Air'] || '') ? `<div class="kv edit-bar"><span>Pompa: <b>${esc(r['Pompa'] || 'belum diisi')}</b> — pindahkan pompa ke sumur lain atau ubah kondisinya; ditulis ke kolom <b>Pompa</b> sheet <b>Sumber Air</b> (butuh PIN).</span><button class="btn btn-primary" type="button" onclick="FSEdit.pump('${esc(String(r['Kode Baru'] || '')).replace(/'/g, '')}')">🔄 Pindah Pompa Sumur</button></div>` : '';
-    const mapKode = k === 'sumber' ? r['Kode Baru'] : k === 'detail' ? (r['Kode Air'] || r['Lokasi']) : k === 'sumur' ? r['Kode Sumur'] : ''; const mapBtn = mapKode ? `<button type="button" class="btn btn-outline" onclick="showOnMap('${esc(mapKode)}')">📍 Lihat di peta</button>` : '';
+    const editBar = k === 'detail' && window.FSEdit ? `<div class="kv edit-bar"><span>Pindahkan unit ini ke lokasi lain — perubahan langsung ditulis ke sheet <b>Detail Terpasang</b> (butuh PIN).</span><button class="btn btn-outline" type="button" onclick="FSEdit.swap(${r._i}, this.dataset.k)" data-k="${esc(String(r['Kode Engine'] || '') + '|' + String(r['Lokasi'] || '') + '|' + (r._row || r._i + 2))}" title="Tukar engine/irigator dengan lokasi lain, atau ganti dengan unit standby">${ico('swap')} Tukar Unit</button><button class="btn btn-primary" type="button" onclick="FSEdit.open(${r._i}, this.dataset.k)" data-k="${esc(String(r['Kode Engine'] || '') + '|' + String(r['Lokasi'] || '') + '|' + (r._row || r._i + 2))}">${ico('edit')} Pindah Unit</button></div>` : '';
+    const pumpBar = k === 'sumber' && window.FSEdit && /deep|sumur|bor/i.test(r['Jenis Sumber Air'] || '') ? `<div class="kv edit-bar"><span>Pompa: <b>${esc(r['Pompa'] || 'belum diisi')}</b> — pindahkan pompa ke sumur lain atau ubah kondisinya; ditulis ke kolom <b>Pompa</b> sheet <b>Sumber Air</b> (butuh PIN).</span><button class="btn btn-primary" type="button" onclick="FSEdit.pump('${esc(String(r['Kode Baru'] || '')).replace(/'/g, '')}')">${ico('sync')} Pindah Pompa Sumur</button></div>` : '';
+    const mapKode = k === 'sumber' ? r['Kode Baru'] : k === 'detail' ? (r['Kode Air'] || r['Lokasi']) : k === 'sumur' ? r['Kode Sumur'] : ''; const mapBtn = mapKode ? `<button type="button" class="btn btn-outline" onclick="showOnMap('${esc(mapKode)}')">${ico('pin')} Lihat di peta</button>` : '';
     const hCode = k === 'detail' ? (r['Kode Engine'] || r['Kode Irigator'] || r['Lokasi']) : k === 'mesin' ? r['Kode Unit'] : k === 'irrigator' ? (r['KODE UNIT'] || r['Kode Unit']) : k === 'sumber' ? (r['Kode Baru'] || r['Lokasi']) : k === 'sumur' ? (r['Kode Sumur'] || r['LOKASI']) : '';
-    const hN = hCode && histModel().byCode.get(String(hCode).trim().toUpperCase()); const histBar = hCode ? `<div class="kv hist-bar"><span>🕘 Riwayat perpindahan <b>${esc(hCode)}</b>${hN && hN.length ? ` — ${fmt(hN.length)} kejadian tercatat, terakhir ${histDate(hN[0].t)}` : ' — belum ada kejadian tercatat'}${k === 'detail' && r['Kode Irigator'] && r['Kode Engine'] ? ` · irrigator ${esc(r['Kode Irigator'])}` : ''}</span><span class="hist-bar-btns"><button type="button" class="btn btn-outline" onclick="showHistory('${esc(hCode)}',{k:'${k}',i:${r._i}})">🕘 Lihat timeline</button>${k === 'detail' && r['Kode Irigator'] && r['Kode Engine'] ? `<button type="button" class="btn btn-outline" onclick="showHistory('${esc(r['Kode Irigator'])}',{k:'${k}',i:${r._i}})">💦 ${esc(r['Kode Irigator'])}</button>` : ''}${mapBtn}</span></div>` : '';
+    const hN = hCode && histModel().byCode.get(String(hCode).trim().toUpperCase()); const histBar = hCode ? `<div class="kv hist-bar"><span>${ico('history')} Riwayat perpindahan <b>${esc(hCode)}</b>${hN && hN.length ? ` — ${fmt(hN.length)} kejadian tercatat, terakhir ${histDate(hN[0].t)}` : ' — belum ada kejadian tercatat'}${k === 'detail' && r['Kode Irigator'] && r['Kode Engine'] ? ` · irrigator ${esc(r['Kode Irigator'])}` : ''}</span><span class="hist-bar-btns"><button type="button" class="btn btn-outline" onclick="showHistory('${esc(hCode)}',{k:'${k}',i:${r._i}})">${ico('history')} Lihat timeline</button>${k === 'detail' && r['Kode Irigator'] && r['Kode Engine'] ? `<button type="button" class="btn btn-outline" onclick="showHistory('${esc(r['Kode Irigator'])}',{k:'${k}',i:${r._i}})">${ico('droplets')} ${esc(r['Kode Irigator'])}</button>` : ''}${mapBtn}</span></div>` : '';
     $('modalBody').onclick = null;
     $('modalBody').innerHTML = editBar + pumpBar + histBar + RAW[k].headers.map(h => { const fl = r._flag && r._flag[h]; return `<div class="kv" ${fl ? 'style="outline:1px solid #f59e0b"' : ''}><b>${esc(h)}${fl ? ' ⚠️' : ''}</b>${cell(k, h, r[h], r)}${fl ? `<div style="font-size:11px;color:#f59e0b;margin-top:4px">${esc(fl.reason)}<br>${esc(fl.suggest)}</div>` : ''}</div>`; }).join('');
     $('modal').classList.add('show');
@@ -966,7 +1017,7 @@
     const mPas = st(m, /terpasang/i), mSby = st(m, /standby/i), iPas = st(ir, /terpasang/i), iRsk = st(ir, /rusak/i), iSby = st(ir, /standby/i);
     const PD = pendModel(), bAct = PD.bRows.filter(r => !PD.isFada(r[PD.bNopol])).length, tVol = PD.okA ? PD.aRows.reduce((a, r) => { const n = numv(r, PD.aVol); return a + (isNaN(n) ? 0 : n); }, 0) : 0;
     const card = x => `<button type="button" class="pend-card ov-card" style="--c:${mono(x.c)}" data-t="${x.t}" title="Buka tab ${esc(x.l)}">
-        <div class="pc-head"><span class="pc-ico">${x.i}</span><span class="pc-note">${esc(x.note || '')}</span></div>
+        <div class="pc-head"><span class="pc-ico">${uiIcon(x.i)}</span><span class="pc-note">${esc(x.note || '')}</span></div>
         <div class="pc-val">${x.v}</div><div class="pc-lbl">${esc(x.l)}</div>
         <div class="pc-stats">${x.st.map(([b, l, cls]) => `<div class="${cls || ''}"><b>${b}</b><span>${esc(l)}</span></div>`).join('')}</div>
         <div class="pc-cta">Buka tab ${esc(x.l)} →</div></button>`;
@@ -1209,7 +1260,7 @@
 
   function renderPipa() {
     const V = pipaView(), M = V.M; dirty.pipa = false;
-    if (!M.ok) { $('pipa-kpis').innerHTML = '<div class="alert">⚠️ Struktur sheet "Pipa" tidak dikenali (butuh kolom Placement, "Total &lt;Jenis&gt;" dan "&lt;Jenis&gt; Good/Average/Poor/Reject").</div>'; return; }
+    if (!M.ok) { $('pipa-kpis').innerHTML = `<div class="alert">${ico('warning')} Struktur sheet "Pipa" tidak dikenali (butuh kolom Placement, "Total &lt;Jenis&gt;" dan "&lt;Jenis&gt; Good/Average/Poor/Reject").</div>`; return; }
     const bad = V.cond.Poor + V.cond.Reject;
     const kp = [
       { l: 'Total Pipa', v: fmt(V.total), i: '🔩', c: '#f97316' },
@@ -1221,8 +1272,8 @@
     ];
     $('pipa-kpis').innerHTML = kp.map(x => `<div class="kpi" style="--c:${mono(x.c)}"><div class="icon">${x.i}</div><div class="val">${x.v}</div><div class="lbl">${esc(x.l)}${x.s ? `<span class="kpi-sub">${esc(x.s)}</span>` : ''}</div></div>`).join('');
     const chipRow = (label, key, items) => `<div class="fgroup"><label>${label}</label><div class="pchips">${[['', 'Semua']].concat(items.map(x => [x, x])).map(([v, t]) => `<button type="button" class="pchip ${(v === '' ? !pipaState[key].size : pipaState[key].has(v)) ? 'on' : ''}" data-pf="${key}" data-v="${esc(v)}">${esc(t)}</button>`).join('')}</div></div>`;
-    $('pipa-filters').innerHTML = chipRow('📍 Penempatan', 'place', M.places.map(p => p.name)) + chipRow('🔩 Jenis Pipa', 'jenis', M.jenis.map(j => j.name));
-    $('pipa-af').innerHTML = (pipaState.place.size || pipaState.jenis.size) ? `<span class="chip chip-blue">Filter aktif: ${[...pipaState.place, ...pipaState.jenis].map(esc).join(', ')}</span> <button class="btn btn-outline btn-sm" data-pf="all" data-v="">✕ Reset</button>` : '';
+    $('pipa-filters').innerHTML = chipRow(`${ico('pin')} Penempatan`, 'place', M.places.map(p => p.name)) + chipRow(`${ico('pipe')} Jenis Pipa`, 'jenis', M.jenis.map(j => j.name));
+    $('pipa-af').innerHTML = (pipaState.place.size || pipaState.jenis.size) ? `<span class="chip chip-blue">Filter aktif: ${[...pipaState.place, ...pipaState.jenis].map(esc).join(', ')}</span> <button class="btn btn-outline btn-sm" data-pf="all" data-v="">${ico('close')} Reset</button>` : '';
     $('pipa-info').textContent = `${fmt(V.places.length)} penempatan · ${fmt(V.jenis.length)} jenis · ${fmt(V.total)} batang`;
 
     requestAnimationFrame(() => {
@@ -1324,7 +1375,7 @@
       <section class="pend-sec" data-sec="${id}" id="pend-sec-${id}">
         <div class="pend-toolbar">
           <div class="pend-filters" id="pend-f-${id}"></div>
-          <div class="pend-actions"><input type="text" class="pend-q" data-q="${id}" placeholder="🔍 Cari kode / jenis / nopol…" autocomplete="off"><button type="button" class="btn btn-outline btn-sm" data-pf="all" data-v="">✕ Reset</button></div>
+          <div class="pend-actions"><input type="text" class="pend-q" data-q="${id}" placeholder="Cari kode / jenis / nopol…" autocomplete="off"><button type="button" class="btn btn-outline btn-sm" data-pf="all" data-v="">${ico('close')} Reset</button></div>
         </div>
         <div class="active-filters" id="pend-af-${id}"></div>
         <div class="pend-row charts2">
@@ -1369,7 +1420,7 @@
   function renderPend() {
     const V = pendView(), M = V.M; dirty.pendukung = false;
     const hero = $('pend-hero'); if (!hero) return;
-    if (!M.ok) { hero.innerHTML = `<div class="alert">⚠️ Tabel tb_pendukung (kolom Wilayah / Aktivitas / Kode Unit) tidak ditemukan di sheet "Unit Pendukung".</div>`; return; }
+    if (!M.ok) { hero.innerHTML = `<div class="alert">${ico('warning')} Tabel tb_pendukung (kolom Wilayah / Aktivitas / Kode Unit) tidak ditemukan di sheet "Unit Pendukung".</div>`; return; }
     const sec = pendState.sec || 'unit';
     const topJ = count(M.pRows, M.pJenis).filter(x => x[0] !== '(kosong)')[0] || ['–', 0];
     const bAct = M.bRows.filter(r => !M.isFada(r[M.bNopol])), bFada = M.bRows.length - bAct.length;
@@ -1379,7 +1430,7 @@
       { id: 'bergerak', i: '🚚', c: '#f97316', v: fmt(bAct.length), l: 'Unit Bergerak Aktif', note: 'tb_unitbergerak', st: M.okB ? [[M.div.map(d => d + ' ' + bAct.filter(r => r[M.bDiv] === d).length).join(' · '), 'per divisi'], [fmt(bFada), 'dilelang / dijual (FADA)', bFada ? 'muted' : ''], [fmt(bAct.filter(r => M.noNopol(r[M.bNopol])).length), 'aktif tanpa nopol', 'warn']] : [['–', 'tabel tidak terbaca', 'warn']] },
     ];
     hero.innerHTML = cards.map(k => `<button type="button" class="pend-card ${sec === k.id ? 'on' : ''}" data-sec-btn="${k.id}" style="--c:${k.c}">
-        <div class="pc-head"><span class="pc-ico">${k.i}</span><span class="pc-note">${k.note}</span></div>
+        <div class="pc-head"><span class="pc-ico">${uiIcon(k.i)}</span><span class="pc-note">${k.note}</span></div>
         <div class="pc-val">${k.v}</div><div class="pc-lbl">${k.l}</div>
         <div class="pc-stats">${k.st.map(x => `<div class="${x[2] || ''}"><b>${x[0]}</b><span>${x[1]}</span></div>`).join('')}</div>
         <div class="pc-cta">${sec === k.id ? 'Sedang ditampilkan' : 'Lihat analisa →'}</div></button>`).join('');
@@ -1387,9 +1438,9 @@
 
     const chipRow = (label, key, items) => items.length ? `<div class="fgroup"><label>${label}</label><div class="pchips">${[['', 'Semua']].concat(items.map(x => [x, x])).map(([v, t]) => `<button type="button" class="pchip ${(v === '' ? !pendState[key].size : pendState[key].has(v)) ? 'on' : ''}" data-pf="${key}" data-v="${esc(v)}">${esc(t)}</button>`).join('')}</div></div>` : '';
     const afHtml = keys => { const act = keys.flatMap(k => [...pendState[k]]); return act.length ? `<span class="chip chip-blue">Filter aktif: ${act.map(esc).join(', ')}</span>` : ''; };
-    $('pend-f-unit').innerHTML = chipRow('📍 Wilayah', 'wil', M.wil) + chipRow('🧩 Jenis Unit', 'jenis', M.jenis);
-    $('pend-f-tangki').innerHTML = chipRow('📍 Wilayah', 'wil', M.wil) + chipRow('🛢️ Aktivitas', 'akt', M.akt);
-    $('pend-f-bergerak').innerHTML = chipRow('🏢 Divisi', 'div', M.div) + chipRow('🚚 Jenis Unit', 'bjenis', M.bjenis) + chipRow('🏷️ Status', 'bstat', M.bstat);
+    $('pend-f-unit').innerHTML = chipRow(`${ico('pin')} Wilayah`, 'wil', M.wil) + chipRow(`${ico('box')} Jenis Unit`, 'jenis', M.jenis);
+    $('pend-f-tangki').innerHTML = chipRow(`${ico('pin')} Wilayah`, 'wil', M.wil) + chipRow(`${ico('well')} Aktivitas`, 'akt', M.akt);
+    $('pend-f-bergerak').innerHTML = chipRow(`${ico('unit')} Divisi`, 'div', M.div) + chipRow(`${ico('truck')} Jenis Unit`, 'bjenis', M.bjenis) + chipRow(`${ico('note')} Status`, 'bstat', M.bstat);
     $('pend-af-unit').innerHTML = afHtml(['wil', 'jenis']); $('pend-af-tangki').innerHTML = afHtml(['wil', 'akt']); $('pend-af-bergerak').innerHTML = afHtml(['div', 'bjenis', 'bstat']);
 
     const byWJ = w => j => V.p.filter(r => r[M.pWil] === w && r[M.pJenis] === j).length;
@@ -1625,7 +1676,7 @@
     btn.style.display = ISSUES.length ? '' : 'none';
     $('issuesCount').textContent = important.length || ISSUES.length;
     btn.classList.toggle('btn-warn', important.length > 0); btn.classList.toggle('btn-glass', important.length === 0);
-    btn.innerHTML = important.length ? `⚠️ <span id="issuesCount">${important.length}</span> <span class="t">peringatan data</span>` : `ℹ️ <span id="issuesCount">${ISSUES.length}</span> <span class="t">info data</span>`;
+    btn.innerHTML = `${ico(important.length ? 'warning' : 'info')} <span id="issuesCount">${important.length || ISSUES.length}</span> <span class="t">${important.length ? 'peringatan data' : 'info data'}</span>`;
     const sel = $('iss-sheet'); const cur = sel.value;
     sel.innerHTML = '<option value="">Semua sheet</option>' + [...new Set(ISSUES.map(x => x.sheet))].map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join(''); sel.value = cur;
     // notifikasi bila ada temuan baru dibanding sync sebelumnya
@@ -1645,7 +1696,7 @@
     $('issuesBody').innerHTML = list.length ? list.slice(0, 500).map(x => `<tr class="clickable" data-key="${x.key}" data-row="${x.row}"><td>${chip(x.level)}</td><td>${esc(x.sheet)}</td><td><b>${x.row}</b></td><td>${esc(x.id)}</td><td>${esc(x.col)}</td><td class="v">${esc(x.value)}</td><td>${esc(x.reason)}</td><td class="s">${esc(x.suggest)}</td></tr>`).join('') + (list.length > 500 ? `<tr><td colspan="8" class="empty">… ${list.length - 500} lainnya (export CSV untuk lengkap)</td></tr>` : '')
       : '<tr><td colspan="8" class="empty">✅ Tidak ada temuan untuk filter ini</td></tr>';
   }
-  window.openIssues = () => { if (!ISSUES.some(x => x.level !== 'info')) $('iss-info').checked = true; $('issuesModal').classList.add('show'); renderIssues(); const n = ISSUES.filter(x => x.fix && x.fix.kind).length, b = $('iss-repair'); if (b) { b.textContent = '🛠 Perbaikan format' + (n ? ' (' + n + ')' : ''); b.disabled = false; b.classList.toggle('btn-primary', !!n); b.classList.toggle('btn-outline', !n); b.title = n ? n + ' sel salah format tanggal/angka/rumus bisa diperbaiki otomatis' : 'Saat ini tidak ada sel salah format — klik untuk melihat penjelasan'; } };
+  window.openIssues = () => { if (!ISSUES.some(x => x.level !== 'info')) $('iss-info').checked = true; $('issuesModal').classList.add('show'); renderIssues(); const n = ISSUES.filter(x => x.fix && x.fix.kind).length, b = $('iss-repair'); if (b) { b.innerHTML = ico('tool') + ' Perbaikan format' + (n ? ' (' + n + ')' : ''); b.disabled = false; b.classList.toggle('btn-primary', !!n); b.classList.toggle('btn-outline', !n); b.title = n ? n + ' sel salah format tanggal/angka/rumus bisa diperbaiki otomatis' : 'Saat ini tidak ada sel salah format — klik untuk melihat penjelasan'; } };
   window.repairIssues = () => { if (window.FSEdit && FSEdit.repairAll) FSEdit.repairAll(ISSUES); };
   window.closeIssues = () => $('issuesModal').classList.remove('show');
   window.exportIssues = () => {
@@ -1698,11 +1749,18 @@
   };
 
   /* ---------- init ---------- */
-  document.querySelectorAll('.tab').forEach(t => {
-    t.setAttribute('role', 'tab'); t.tabIndex = 0;
-    t.addEventListener('click', () => switchTab(t.dataset.tab));
-    t.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); switchTab(t.dataset.tab); } });
+  document.querySelectorAll('.nav-item').forEach(btn => {
+    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
   });
+  const moreBtn = $('moreBtn'), moreClose = $('moreClose'), moreScrim = $('moreScrim');
+  if (moreBtn) moreBtn.addEventListener('click', () => {
+    const open = !document.body.classList.contains('nav-more-open');
+    setMoreNav(open);
+    if (open && moreClose) moreClose.focus();
+  });
+  if (moreClose) moreClose.addEventListener('click', closeMoreNav);
+  if (moreScrim) moreScrim.addEventListener('click', closeMoreNav);
+  window.addEventListener('resize', () => { if (window.innerWidth > 900) closeMoreNav(); });
   $('modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
   $('sheetLink').href = 'https://docs.google.com/spreadsheets/d/' + APP_CONFIG.spreadsheetId;
   window.addEventListener('hashchange', () => switchTab(location.hash.replace('#', '')));
@@ -1810,7 +1868,7 @@
   }
   function evItem(e, focus) {
     const h = HT[e.type];
-    return `<li class="hist-item" style="--c:${h.c}"><span class="hist-dot">${h.i}</span><div class="hist-body"><div class="hist-top"><span class="hist-type">${h.l}</span><span class="hist-when">${histDate(e.t)} ${histTime(e.t)}</span></div><div class="hist-title">${evTitle(e, focus)}</div><div class="hist-meta">${evMeta(e)}</div></div></li>`;
+    return `<li class="hist-item" style="--c:${h.c}"><span class="hist-dot">${uiIcon(h.i)}</span><div class="hist-body"><div class="hist-top"><span class="hist-type">${h.l}</span><span class="hist-when">${histDate(e.t)} ${histTime(e.t)}</span></div><div class="hist-title">${evTitle(e, focus)}</div><div class="hist-meta">${evMeta(e)}</div></div></li>`;
   }
   function timelineHTML(list, focus, limit) {
     if (!list.length) return '<div class="empty">Belum ada kejadian tercatat</div>';
@@ -1829,7 +1887,7 @@
       <div class="pend-hero hist-hero" id="hist-hero"></div>
       <div class="pend-toolbar hist-toolbar">
         <div class="hist-search"><label>🔍 Cari unit / lokasi</label><input type="search" class="pend-q" id="hist-q" placeholder="Kode engine, irrigator, lokasi, pengguna… (mis. SPC0090, 157J)" value="${esc(histState.q)}"></div>
-        <div class="hist-ctl"><label>Jenis kejadian</label><div class="hist-types" id="hist-types">${Object.keys(HT).map(k => `<button type="button" class="chip chip-gray hist-tbtn ${histState.types.has(k) ? 'on' : ''}" data-t="${k}" style="--c:${HT[k].c}">${HT[k].i} ${HT[k].l}</button>`).join('')}</div></div>
+        <div class="hist-ctl"><label>Jenis kejadian</label><div class="hist-types" id="hist-types">${Object.keys(HT).map(k => `<button type="button" class="chip chip-gray hist-tbtn ${histState.types.has(k) ? 'on' : ''}" data-t="${k}" style="--c:${HT[k].c}">${uiIcon(HT[k].i)} ${HT[k].l}</button>`).join('')}</div></div>
         <div class="hist-ctl"><label>Periode</label><select id="hist-days">${[[0, 'Semua'], [7, '7 hari terakhir'], [30, '30 hari terakhir'], [90, '90 hari terakhir'], [365, '1 tahun terakhir']].map(([v, l]) => `<option value="${v}" ${histState.days === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
         <div class="hist-ctl"><label>Wilayah</label><select id="hist-wil"><option value="">Semua</option></select></div>
         <div class="hist-ctl hist-reset"><label>&nbsp;</label><button type="button" class="btn btn-outline" id="hist-clear">Reset</button></div>
@@ -1856,11 +1914,11 @@
   function renderHist() {
     const el = $('view-riwayat'); if (!el || !$('hist-hero')) return;
     const M = histModel(), rows = histFiltered(), all = M.ev;
-    $('badge-riwayat').textContent = fmt(all.length);
+    setBadge('riwayat', fmt(all.length));
     // hero KPI
     const d30 = all.filter(e => e.ts >= Date.now() - 30 * 864e5).length, last = all[0];
     const cnt = t => all.filter(e => e.type === t).length;
-    const kpi = (t, v, l, note, st) => `<button type="button" class="pend-card hist-kpi ${(t === 'ALL' ? !histState.types.size : histState.types.size === 1 && histState.types.has(t)) ? 'on' : ''}" data-t="${t}" style="--c:${t === 'ALL' ? '#4b5563' : HT[t].c}"><div class="pc-head"><span class="pc-ico">${t === 'ALL' ? '🕘' : HT[t].i}</span><span class="pc-note">${esc(note)}</span></div><div class="pc-val">${v}</div><div class="pc-lbl">${esc(l)}</div><div class="pc-stats">${st.map(([b, l2, cls]) => `<div class="${cls || ''}"><b>${b}</b><span>${esc(l2)}</span></div>`).join('')}</div></button>`;
+    const kpi = (t, v, l, note, st) => `<button type="button" class="pend-card hist-kpi ${(t === 'ALL' ? !histState.types.size : histState.types.size === 1 && histState.types.has(t)) ? 'on' : ''}" data-t="${t}" style="--c:${t === 'ALL' ? '#4b5563' : HT[t].c}"><div class="pc-head"><span class="pc-ico">${uiIcon(t === 'ALL' ? '🕘' : HT[t].i)}</span><span class="pc-note">${esc(note)}</span></div><div class="pc-val">${v}</div><div class="pc-lbl">${esc(l)}</div><div class="pc-stats">${st.map(([b, l2, cls]) => `<div class="${cls || ''}"><b>${b}</b><span>${esc(l2)}</span></div>`).join('')}</div></button>`;
     const units = new Set(all.flatMap(e => [e.eng, e.irr].filter(Boolean))).size;
     $('hist-hero').innerHTML = M.missing && !all.length
       ? `<div class="alert" style="grid-column:1/-1">ℹ️ Sheet <b>Log Perpindahan</b> belum ada di spreadsheet — sheet ini dibuat otomatis oleh Apps Script saat pertama kali ada aksi Pasang / Pindah / Tarik / Tukar dari dashboard. Riwayat akan muncul setelah itu.</div>`
@@ -1902,13 +1960,13 @@
       : `Terpasang di <b>${esc(now.det['Lokasi'] || '–')}</b> (Wil ${esc(now.det['Wil'] || '–')}) · pasangan <b>${esc(up(now.det['Kode Engine']) === code ? now.det['Kode Irigator'] || '–' : now.det['Kode Engine'] || '–')}</b> · Kode air <b>${esc(now.det['Kode Air'] || '–')}</b> · sejak ${esc(now.det['Tanggal'] || '–')}`)
       : (now.kind === 'lokasi' ? 'Tidak ada unit terpasang di titik ini saat ini' : 'Tidak tercatat di Detail Terpasang (standby / bengkel)');
     const since = lastE && lastE.t ? daysAgo(lastE.t) : null;
-    $('modalTitle').textContent = '🕘 Riwayat ' + code;
+    $('modalTitle').innerHTML = ico('history') + ' Riwayat ' + esc(code);
     $('modalBody').innerHTML = `
       <div class="hist-now" style="--c:${now.kind === 'lokasi' ? '#5b9aa0' : now.kind === 'irrigator' ? '#6b94c2' : '#b8893a'}">
-        <div class="hist-now-head"><span class="chip chip-gray">${esc(kindLbl)}</span>${back ? `<button type="button" class="btn btn-outline hist-back" id="hist-back">← Kembali ke detail</button>` : ''}</div>
+        <div class="hist-now-head"><span class="chip chip-gray">${esc(kindLbl)}</span>${back ? `<button type="button" class="btn btn-outline hist-back" id="hist-back">${ico('arrow-left')} Kembali ke detail</button>` : ''}</div>
         <div class="hist-now-st">${st}</div><div class="hist-now-det">${det}</div>
         <div class="hist-stats"><div><b>${fmt(list.length)}</b><span>kejadian tercatat</span></div><div><b>${fmt(nPasang)}</b><span>pasang</span></div><div><b>${fmt(nPindah)}</b><span>pindah</span></div><div><b>${fmt(nTarik)}</b><span>tarik bengkel</span></div><div><b>${since == null ? '–' : since + ' hr'}</b><span>sejak kejadian terakhir</span></div><div><b>${first && first.t ? histDate(first.t) : '–'}</b><span>catatan pertama</span></div></div>
-        ${path.length > 1 ? `<div class="hist-path"><span class="muted">Jejak:</span> ${path.map(p => p === 'Bengkel' ? '<span class="chip chip-red">🔧 Bengkel</span>' : codeChip(p)).join(' <span class="muted">→</span> ')}</div>` : ''}
+        ${path.length > 1 ? `<div class="hist-path"><span class="muted">Jejak:</span> ${path.map(p => p === 'Bengkel' ? `<span class="chip chip-red">${ico('tool')} Bengkel</span>` : codeChip(p)).join(' <span class="muted">→</span> ')}</div>` : ''}
       </div>
       <div class="hist-modal-tl">${timelineHTML(list, code)}</div>
       <div class="muted hist-foot">Sumber: sheet Log Perpindahan${RAW.logpompa && !RAW.logpompa.missing ? ' & Log Pompa Sumur' : ''} — hanya kejadian yang dilakukan lewat dashboard yang tercatat.</div>`;
@@ -1962,12 +2020,12 @@
       $('gsInfo').textContent = ''; GS.res = []; return;
     }
     GS.res = gsSearch(q); const flat = []; let n = 0;
-    body.innerHTML = GS.res.length ? GS.res.map(g => `<div class="gs-group"><div class="gs-gh"><span>${g.src.i} ${esc(g.src.l)}</span><span class="muted">${fmt(g.total)} hasil${g.total > g.rows.length ? ` · ${g.rows.length} teratas` : ''}</span></div>${g.rows.map(r => {
+    body.innerHTML = GS.res.length ? GS.res.map(g => `<div class="gs-group"><div class="gs-gh"><span>${uiIcon(g.src.i)} ${esc(g.src.l)}</span><span class="muted">${fmt(g.total)} hasil${g.total > g.rows.length ? ` · ${g.rows.length} teratas` : ''}</span></div>${g.rows.map(r => {
       const idx = n++;
-      if (g.src.k === 'riwayat') { flat.push({ k: 'riwayat', ev: r }); return `<button type="button" class="gs-item" data-i="${idx}"><span class="gs-ii" style="--c:${HT[r.type].c}">${HT[r.type].i}</span><span class="gs-it"><b>${gsMark(HT[r.type].l + ' · ' + [r.eng, r.irr].filter(Boolean).join(' + ') + (r.type === 'POMPA' ? r.to.lok : ''), q)}</b><small>${gsMark(histDate(r.t) + ' · ' + (r.from.lok ? r.from.lok + ' → ' : '') + (r.to.lok || 'Bengkel') + (r.ket ? ' · ' + r.ket : ''), q)}</small></span></button>`; }
+      if (g.src.k === 'riwayat') { flat.push({ k: 'riwayat', ev: r }); return `<button type="button" class="gs-item" data-i="${idx}"><span class="gs-ii" style="--c:${HT[r.type].c}">${uiIcon(HT[r.type].i)}</span><span class="gs-it"><b>${gsMark(HT[r.type].l + ' · ' + [r.eng, r.irr].filter(Boolean).join(' + ') + (r.type === 'POMPA' ? r.to.lok : ''), q)}</b><small>${gsMark(histDate(r.t) + ' · ' + (r.from.lok ? r.from.lok + ' → ' : '') + (r.to.lok || 'Bengkel') + (r.ket ? ' · ' + r.ket : ''), q)}</small></span></button>`; }
       flat.push({ k: g.src.k, r, tab: g.src.tab || g.src.k });
       const sub = g.src.sub(r).filter(Boolean).join(' · ');
-      return `<button type="button" class="gs-item" data-i="${idx}"><span class="gs-ii">${g.src.i}</span><span class="gs-it"><b>${gsMark(g.src.id(r) || '(tanpa kode)', q)}</b><small>${gsMark(sub, q)}</small></span><span class="gs-go">${esc(g.src.l)} →</span></button>`;
+      return `<button type="button" class="gs-item" data-i="${idx}"><span class="gs-ii">${uiIcon(g.src.i)}</span><span class="gs-it"><b>${gsMark(g.src.id(r) || '(tanpa kode)', q)}</b><small>${gsMark(sub, q)}</small></span><span class="gs-go">${esc(g.src.l)} →</span></button>`;
     }).join('')}${g.total > g.rows.length ? `<button type="button" class="gs-all" data-k="${g.src.tab || g.src.k}">Lihat semua ${fmt(g.total)} di tab ${esc(g.src.l)} →</button>` : ''}</div>`).join('')
       : `<div class="gs-hint">Tidak ada hasil untuk "<b>${esc(q)}</b>".</div>`;
     GS.flat = flat; GS.sel = Math.min(GS.sel, flat.length - 1); if (GS.sel < 0) GS.sel = 0; gsHl();
@@ -2079,13 +2137,13 @@
       <div class="pend-hero map-hero" id="map-hero"></div>
       <div class="map-wrap card">
         <div class="map-toolbar">
-          <div class="map-search"><input type="search" class="pend-q" id="map-q" placeholder="🔍 Cari kode air, lokasi, engine, irrigator…" value="${esc(mapState.q)}"></div>
+          <div class="map-search"><input type="search" class="pend-q" id="map-q" placeholder="Cari kode air, lokasi, engine, irrigator…" value="${esc(mapState.q)}"></div>
           <div class="map-wils" id="map-wils"></div>
           <select id="map-kond" title="Kondisi"><option value="">Semua kondisi</option><option>Baik</option><option>Perlu Perhatian</option><option>Kritis</option><option>Non Irigasi</option></select>
           <div class="map-layers" id="map-layers">
-            ${[['lebung', '🔵 Lebung'], ['sumur', '🟦 Sumur bor'], ['unit', '🚜 Unit terpasang'], ['pompa', '🛢️ Status pompa'], ['issue', '⚠️ Peringatan'], ['unitOnly', '🎯 Hanya titik berunit']].map(([k, l]) => `<label class="map-lyr ${mapState.layers[k] ? 'on' : ''}"><input type="checkbox" data-l="${k}" ${mapState.layers[k] ? 'checked' : ''}>${l}</label>`).join('')}
+            ${[['lebung', 'circle', 'Lebung'], ['sumur', 'well', 'Sumur bor'], ['unit', 'unit', 'Unit terpasang'], ['pompa', 'well', 'Status pompa'], ['issue', 'warning', 'Peringatan'], ['unitOnly', 'target', 'Hanya titik berunit']].map(([k, n, l]) => `<label class="map-lyr ${mapState.layers[k] ? 'on' : ''}"><input type="checkbox" data-l="${k}" ${mapState.layers[k] ? 'checked' : ''}>${ico(n)} ${l}</label>`).join('')}
           </div>
-          <div class="map-base"><button type="button" class="chip chip-gray ${mapState.base === 'sat' ? 'on' : ''}" data-b="sat">🛰️ Satelit</button><button type="button" class="chip chip-gray ${mapState.base === 'osm' ? 'on' : ''}" data-b="osm">🗺️ Jalan</button><button type="button" class="chip chip-gray" id="map-fit" title="Tampilkan semua titik">⤢ Semua</button><button type="button" class="chip chip-gray" id="map-me" title="Lokasi saya (GPS)">📍 Saya</button></div>
+          <div class="map-base"><button type="button" class="chip chip-gray ${mapState.base === 'sat' ? 'on' : ''}" data-b="sat">${ico('satellite')} Satelit</button><button type="button" class="chip chip-gray ${mapState.base === 'osm' ? 'on' : ''}" data-b="osm">${ico('map')} Jalan</button><button type="button" class="chip chip-gray" id="map-fit" title="Tampilkan semua titik">${ico('expand')} Semua</button><button type="button" class="chip chip-gray" id="map-me" title="Lokasi saya (GPS)">${ico('pin')} Saya</button></div>
         </div>
         <div class="map-stage"><div id="map-canvas" class="map-canvas"></div><div id="map-fallback" class="map-fallback" hidden></div><div class="map-legend" id="map-legend"></div><div class="map-status" id="map-status">Memuat peta…</div></div>
       </div>
@@ -2150,7 +2208,7 @@
       if (MAP.ready) { MAP.layers.me.clearLayers(); MAP.L.circleMarker(ll, { radius: 8, color: '#fff', weight: 2, fillColor: '#2563eb', fillOpacity: 1 }).addTo(MAP.layers.me).bindTooltip('Posisi saya'); MAP.L.circle(ll, { radius: pos.coords.accuracy, color: '#2563eb', weight: 1, fillOpacity: .08 }).addTo(MAP.layers.me); MAP.map.setView(ll, Math.max(MAP.map.getZoom(), 15)); }
       // titik terdekat
       const near = mapModel().pts.map(p => ({ p, d: haversine(ll, p.ll) })).sort((a, b) => a.d - b.d).slice(0, 5);
-      $('map-selected').innerHTML = `<div class="map-sel"><div class="ms-title">📍 Titik terdekat dari posisi saya</div><ul class="sb-list">${near.map(x => `<li><b><a class="hist-code" data-act="focus" data-kode="${esc(x.p.kode)}">${esc(x.p.kode)}</a></b><span class="muted">${esc(x.p.lok)} · ${esc(x.p.wil)}</span><span>${x.d < 1000 ? Math.round(x.d) + ' m' : (x.d / 1000).toFixed(1) + ' km'}</span></li>`).join('')}</ul></div>`;
+      $('map-selected').innerHTML = `<div class="map-sel"><div class="ms-title">${ico('pin')} Titik terdekat dari posisi saya</div><ul class="sb-list">${near.map(x => `<li><b><a class="hist-code" data-act="focus" data-kode="${esc(x.p.kode)}">${esc(x.p.kode)}</a></b><span class="muted">${esc(x.p.lok)} · ${esc(x.p.wil)}</span><span>${x.d < 1000 ? Math.round(x.d) + ' m' : (x.d / 1000).toFixed(1) + ' km'}</span></li>`).join('')}</ul></div>`;
     }, err => { $('map-status').textContent = ''; toast('Gagal membaca GPS: ' + err.message, true); }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
   }
   const haversine = (a, b) => { const R = 6371000, toR = x => x * Math.PI / 180, dLat = toR(b[0] - a[0]), dLon = toR(b[1] - a[1]); const h = Math.sin(dLat / 2) ** 2 + Math.cos(toR(a[0])) * Math.cos(toR(b[0])) * Math.sin(dLon / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
@@ -2160,10 +2218,10 @@
   function renderMap() {
     const el = $('view-peta'); if (!el || !$('map-hero')) return;
     const M = mapModel(), pts = mapFiltered(), all = M.pts;
-    $('badge-peta').textContent = fmt(all.length);
+    setBadge('peta', fmt(all.length));
     // hero
     const nUnit = pts.filter(p => p.units.length).length, nWell = pts.filter(p => p.isWell).length, nPump = pts.filter(p => p.isWell && /ada/i.test(p.pompa)).length, nOver = pts.filter(p => p.days != null && p.days > 180).length, nKritis = pts.filter(p => p.kond === 'Kritis').length, nIss = pts.filter(p => p.iss.length).length;
-    const kpi = (i, v, l, c, st, note) => `<div class="pend-card map-kpi" style="--c:${c}"><div class="pc-head"><span class="pc-ico">${i}</span><span class="pc-note">${esc(note || '')}</span></div><div class="pc-val">${v}</div><div class="pc-lbl">${esc(l)}</div><div class="pc-stats">${st.map(([b, l2, cls]) => `<div class="${cls || ''}"><b>${b}</b><span>${esc(l2)}</span></div>`).join('')}</div></div>`;
+    const kpi = (i, v, l, c, st, note) => `<div class="pend-card map-kpi" style="--c:${c}"><div class="pc-head"><span class="pc-ico">${uiIcon(i)}</span><span class="pc-note">${esc(note || '')}</span></div><div class="pc-val">${v}</div><div class="pc-lbl">${esc(l)}</div><div class="pc-stats">${st.map(([b, l2, cls]) => `<div class="${cls || ''}"><b>${b}</b><span>${esc(l2)}</span></div>`).join('')}</div></div>`;
     $('map-hero').innerHTML = kpi('🗺️', fmt(pts.length), 'Titik ditampilkan', '#4f7fb5', [[fmt(pts.length - nWell), 'lebung / reservoir'], [fmt(nWell), 'sumur bor']], fmt(all.length) + ' berkoordinat')
       + kpi('🚜', fmt(nUnit), 'Titik berunit terpasang', '#b8893a', [[fmt(pts.reduce((a, p) => a + p.units.length, 0)), 'unit irigasi'], [fmt(M.unitNoMap.length), 'unit tak terpetakan', M.unitNoMap.length ? 'warn' : 'muted']], 'dari Detail Terpasang')
       + kpi('🛢️', fmt(nPump), 'Sumur ber-pompa', '#5b9aa0', [[fmt(nOver), 'maintenance > 180 hr', nOver ? 'warn' : ''], [fmt(nWell - nPump), 'sumur tanpa pompa', 'muted']], 'status pompa')
@@ -2188,7 +2246,7 @@
       let m;
       if (p.isWell) {
         const pc = mapState.layers.pompa && /ada/i.test(p.pompa) ? pumpColor(p.days) : col;
-        m = L.marker(p.ll, { icon: L.divIcon({ className: 'map-well', html: `<span style="--c:${pc};--w:${ring ? wc : 'transparent'}" class="${ring ? 'ring' : ''} ${p.kond === 'Kritis' ? 'crit' : ''}">${/ada/i.test(p.pompa) ? '🛢' : ''}</span>`, iconSize: [20, 20], iconAnchor: [10, 10] }) });
+        m = L.marker(p.ll, { icon: L.divIcon({ className: 'map-well', html: `<span style="--c:${pc};--w:${ring ? wc : 'transparent'}" class="${ring ? 'ring' : ''} ${p.kond === 'Kritis' ? 'crit' : ''}">${/ada/i.test(p.pompa) ? ico('well') : ''}</span>`, iconSize: [20, 20], iconAnchor: [10, 10] }) });
       } else {
         const rad = 5 + Math.sqrt(p.vol / vmax) * 11;
         m = L.circleMarker(p.ll, { radius: rad, color: ring ? wc : '#fff', weight: ring ? 3 : 1, fillColor: col, fillOpacity: .78 });
@@ -2197,7 +2255,7 @@
       m.on('click', e => { L.DomEvent.stopPropagation(e); MAP.sel = p.kode; renderSelected(); if (window.innerWidth <= 1100) setTimeout(() => $('map-selected').scrollIntoView({ block: 'start', behavior: 'smooth' }), 60); });
       m.addTo(p.isWell ? MAP.layers.sumur : MAP.layers.lebung); MAP.markers.set(p.kode, m);
       if (ring) L.marker(p.ll, { icon: L.divIcon({ className: 'map-unitlbl', html: `<span style="--c:${wc}">${esc(p.units.map(u => u['Kode Engine'] || u['Kode Irigator'] || '?').join(', '))}</span>`, iconAnchor: [-10, 8] }), interactive: false }).addTo(MAP.layers.unit);
-      if (p.iss.length && mapState.layers.issue) L.marker(p.ll, { icon: L.divIcon({ className: 'map-iss', html: '⚠️', iconSize: [16, 16], iconAnchor: [-6, 18] }), interactive: false }).addTo(MAP.layers.issue);
+      if (p.iss.length && mapState.layers.issue) L.marker(p.ll, { icon: L.divIcon({ className: 'map-iss', html: ico('warning'), iconSize: [16, 16], iconAnchor: [-6, 18] }), interactive: false }).addTo(MAP.layers.issue);
     });
     if (!MAP.fitted && pts.length) { MAP.fitted = true; fitAll(); }
     if (MAP.focus) { const k = MAP.focus; MAP.focus = null; focusPoint(k); }
@@ -2220,13 +2278,13 @@
     if (!p) { if (!/Titik terdekat/.test(box.innerHTML)) box.innerHTML = '<div class="empty">Klik titik di peta untuk melihat ringkasan dan aksi.</div>'; return; }
     const r = p.r, kv = (k, v, cls) => v ? `<div class="map-kv"><span>${esc(k)}</span><b class="${cls || ''}">${v}</b></div>` : '';
     box.innerHTML = `<div class="map-sel" style="--c:${ptColor(p)}">
-      <div class="ms-title">${p.isWell ? '🛢️' : '🌊'} <a class="hist-code" data-act="detail" data-kode="${esc(p.kode)}">${esc(p.kode)}</a> <span class="hist-wil">${esc(p.wil)}</span><span class="chip ${p.kond === 'Baik' ? 'chip-green' : p.kond === 'Kritis' ? 'chip-red' : p.kond === 'Non Irigasi' ? 'chip-gray' : 'chip-amber'}">${esc(p.kond)}</span></div>
+      <div class="ms-title">${uiIcon(p.isWell ? '🛢️' : '🌊')} <a class="hist-code" data-act="detail" data-kode="${esc(p.kode)}">${esc(p.kode)}</a> <span class="hist-wil">${esc(p.wil)}</span><span class="chip ${p.kond === 'Baik' ? 'chip-green' : p.kond === 'Kritis' ? 'chip-red' : p.kond === 'Non Irigasi' ? 'chip-gray' : 'chip-amber'}">${esc(p.kond)}</span></div>
       ${kv('Lokasi', esc(p.lok))}${kv('Jenis', esc(r['Jenis Sumber Air'] || ''))}${kv('Volume ukur', p.vol ? fmt(Math.round(p.vol)) + ' m³' : '')}${kv('Status', esc(r['Status'] || ''))}${kv('Irigasi', esc(r['Keterangan (Aktif Irigasi/Tidak)'] || ''))}
       ${p.isWell ? kv('Pompa', esc(p.pompa || '–')) + kv('Kondisi sumur', esc(r['Kondisi Sumur'] || '')) + (p.pump ? kv('Maintenance', p.days != null ? `${p.days} hari lalu <span class="muted">(${esc(p.pump[(RAW.sumur.meta || {}).tglH] || '')})</span>` : 'belum ada tanggal', p.days > 180 ? 'warn' : '') + kv('Pipa kolom', esc(p.pump['Jumlah Pipa Kolom (Batang)'] || '')) : '') : ''}
       ${kv('Koordinat', p.ll[0].toFixed(6) + ', ' + p.ll[1].toFixed(6) + ` <a class="map-ext" href="https://www.google.com/maps?q=${p.ll[0]},${p.ll[1]}" target="_blank" rel="noopener">buka di Google Maps ↗</a>`)}
-      <div class="map-units">${p.units.length ? p.units.map(u => `<div class="map-unit"><span>🚜 <a class="hist-code" data-act="unit" data-i="${u._i}">${esc(u['Kode Engine'] || '–')}</a>${u['Kode Irigator'] ? ' + <a class="hist-code" data-act="hist" data-kode="' + esc(u['Kode Irigator']) + '">' + esc(u['Kode Irigator']) + '</a>' : ''} <small class="muted">${esc(u['Jenis Engine'] || '')} · sejak ${esc(u['Tanggal'] || '–')}</small></span><span class="map-unit-act"><button type="button" class="btn btn-outline" data-act="hist" data-kode="${esc(u['Kode Engine'] || u['Kode Irigator'])}">🕘</button>${window.FSEdit ? `<button type="button" class="btn btn-outline" data-act="move" data-i="${u._i}">✏️ Pindah</button>` : ''}</span></div>`).join('') : '<div class="muted">Tidak ada unit terpasang di titik ini</div>'}</div>
-      ${p.iss.length ? `<div class="map-iss-l">${p.iss.map(x => `<div>⚠️ ${esc(x.reason)}</div>`).join('')}</div>` : ''}
-      <div class="map-acts"><button type="button" class="btn btn-outline" data-act="detail" data-kode="${esc(p.kode)}">📄 Detail sumber air</button>${p.pump ? `<button type="button" class="btn btn-outline" data-act="sumur" data-kode="${esc(p.kode)}">🛢️ Catatan pompa</button>` : ''}${p.isWell && window.FSEdit ? `<button type="button" class="btn btn-outline" data-act="pump" data-kode="${esc(p.kode)}">🔄 Pindah pompa</button>` : ''}<button type="button" class="btn btn-outline" data-act="hist" data-kode="${esc(p.lok.replace(/\s+/g, ''))}">🕘 Riwayat titik</button></div>
+      <div class="map-units">${p.units.length ? p.units.map(u => `<div class="map-unit"><span>${ico('unit')} <a class="hist-code" data-act="unit" data-i="${u._i}">${esc(u['Kode Engine'] || '–')}</a>${u['Kode Irigator'] ? ' + <a class="hist-code" data-act="hist" data-kode="' + esc(u['Kode Irigator']) + '">' + esc(u['Kode Irigator']) + '</a>' : ''} <small class="muted">${esc(u['Jenis Engine'] || '')} · sejak ${esc(u['Tanggal'] || '–')}</small></span><span class="map-unit-act"><button type="button" class="btn btn-outline" data-act="hist" data-kode="${esc(u['Kode Engine'] || u['Kode Irigator'])}" title="Riwayat unit">${ico('history')}</button>${window.FSEdit ? `<button type="button" class="btn btn-outline" data-act="move" data-i="${u._i}">${ico('edit')} Pindah</button>` : ''}</span></div>`).join('') : '<div class="muted">Tidak ada unit terpasang di titik ini</div>'}</div>
+      ${p.iss.length ? `<div class="map-iss-l">${p.iss.map(x => `<div>${ico('warning')} ${esc(x.reason)}</div>`).join('')}</div>` : ''}
+      <div class="map-acts"><button type="button" class="btn btn-outline" data-act="detail" data-kode="${esc(p.kode)}">${ico('report')} Detail sumber air</button>${p.pump ? `<button type="button" class="btn btn-outline" data-act="sumur" data-kode="${esc(p.kode)}">${ico('well')} Catatan pompa</button>` : ''}${p.isWell && window.FSEdit ? `<button type="button" class="btn btn-outline" data-act="pump" data-kode="${esc(p.kode)}">${ico('sync')} Pindah pompa</button>` : ''}<button type="button" class="btn btn-outline" data-act="hist" data-kode="${esc(p.lok.replace(/\s+/g, ''))}">${ico('history')} Riwayat titik</button></div>
     </div>`;
   }
   window.showOnMap = function (kode) {
@@ -2321,7 +2379,7 @@
 
   window.__FS = { RAW, loadData, showHistory, openGlobalSearch, showOnMap, openReport, toast, esc, fmt, sumurInfo, showDetail, switchTab, closeModal: () => window.closeModal && window.closeModal(),
     refreshRow: (k, r) => { r._s = RAW[k].headers.map(h => r[h]).join(' \u0001 ').toLowerCase(); dirty[k] = true; closeModal(); renderView(k); },
-    removeRow: (k, r) => { RAW[k].rows = RAW[k].rows.filter(x => x !== r); dirty[k] = true; closeModal(); renderView(k); $('badge-' + k).textContent = fmt(RAW[k].rows.length); } };
+    removeRow: (k, r) => { RAW[k].rows = RAW[k].rows.filter(x => x !== r); dirty[k] = true; closeModal(); renderView(k); setBadge(k, fmt(RAW[k].rows.length)); } };
 
   /* ---------- Service worker: notifikasi versi baru ---------- */
   if ('serviceWorker' in navigator) {

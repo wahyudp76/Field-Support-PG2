@@ -1,7 +1,7 @@
 /* =====================================================================
  *  SMOKE TEST UI / TOMBOL — jsdom, OFFLINE, TANPA JARINGAN & TANPA TULIS
  *  Menjalankan config.js → data.js → app.js → edit.js dengan CSV tiruan,
- *  lalu mengklik tombol header, 10 tab, filter, sort, pager, modal, export,
+ *  lalu mengklik tombol header, 10 halaman, filter, sort, pager, modal, export,
  *  Sync, dan peta pada lebar desktop 1440 px serta mobile 375 px.
  *
  *  Dependensi opsional:  npm i --no-save jsdom@24
@@ -171,6 +171,17 @@ async function run(width) {
 
   ok(!!window.APP_CONFIG && !!window.DataLayer && !!window.__FS, 'global APP_CONFIG/DataLayer/__FS tersedia');
   ok(window.document.querySelectorAll('.view.active').length === 1, 'tepat satu view aktif');
+  ok(!window.document.querySelector('.tabs'), 'strip tab lama sudah tidak ada');
+  ok(window.document.querySelectorAll('.sidebar .nav-item').length === 10, 'sidebar punya 10 halaman');
+  ok(window.document.querySelectorAll('.bottom-nav .bottom-item').length === 5, 'bottom nav punya 5 target');
+  ok(window.document.querySelectorAll('.more-sheet .nav-item').length === 10, 'sheet Lainnya punya 10 halaman');
+  await safe('more nav open/close', () => {
+    click($('moreBtn'));
+    ok(window.document.body.classList.contains('nav-more-open'), 'tombol Lainnya membuka sheet');
+    ok($('moreBtn').getAttribute('aria-expanded') === 'true', 'aria-expanded sheet benar saat terbuka');
+    click($('moreScrim'));
+    ok(!window.document.body.classList.contains('nav-more-open'), 'scrim menutup sheet');
+  });
   ok(!/Sinkron…/.test($('syncInfo').textContent), 'loadData awal selesai');
   ok(fetchLog.length >= 10, '>=10 unduhan CSV tiruan terjadi');
   await safe('rptBtn', () => click($('rptBtn')));
@@ -182,10 +193,11 @@ async function run(width) {
   await safe('exportCSV overview', () => window.exportCSV());
   await safe('issues open/export/close', () => { window.openIssues && window.openIssues(); window.exportIssues && window.exportIssues(); window.closeIssues && window.closeIssues(); });
   await safe('toggleTheme', () => { window.toggleTheme(); window.toggleTheme(); });
-  const tabs = [...window.document.querySelectorAll('.tab')].map(t => t.dataset.tab);
+  const tabs = [...new Set([...window.document.querySelectorAll('.nav-item')].map(t => t.dataset.tab))];
   for (const t of tabs) {
     await safe('switchTab ' + t, () => window.switchTab(t));
-    ok(window.document.querySelectorAll('.view.active').length === 1, 'satu view aktif setelah tab ' + t);
+    ok(window.document.querySelectorAll('.view.active').length === 1, 'satu view aktif setelah halaman ' + t);
+    ok(window.document.querySelectorAll('.nav-item.active[data-tab="' + t + '"]').length >= 1, 'nav aktif untuk ' + t);
     await safe('exportCSV ' + t, () => window.exportCSV());
     await safe('reset ' + t, () => click($(t + '-reset')));
     await safe('size ' + t, () => { const s = $(t + '-size'); if (s) { s.value = '50'; dispatch(s, 'change'); } });
