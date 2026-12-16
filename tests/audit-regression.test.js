@@ -61,13 +61,15 @@ ok(/@media\(max-width:380px\)/.test(css), 'breakpoint layar sangat kecil 380px a
 ok(/@media\(pointer:coarse\)/.test(css), 'aturan pointer sentuh ada');
 ok(/min-height:44px/.test(css), 'target sentuh utama >= 44px');
 ok(/prefers-reduced-motion:reduce/.test(css), 'preferensi kurangi gerakan dihormati');
-ok(/\.tabs\{[^}]*overflow-x:auto/.test(css), 'strip tab mobile bisa digeser horizontal');
-ok(/scrollbar-width:thin/.test(css), 'indikator gulir tab mobile terlihat');
+ok(!/\.tabs\{/.test(css) && !/\.tab\{/.test(css), 'strip tab lama tidak dipakai lagi (v88)');
+ok(/\.sidebar\{[^}]*position:fixed/.test(css), 'sidebar desktop menggantikan strip tab');
+ok(/@media\(max-width:900px\)[\s\S]*?\.bottom-nav\{display:grid\}/.test(css), 'bottom nav mobile aktif <= 900px');
+ok(/scrollbar-width:thin/.test(css), 'indikator gulir sidebar desktop terlihat');
 const htmlVers = [...html.matchAll(/\?v=(\d+)/g)].map(m => m[1]);
 const swVer = (sw.match(/VERSION\s*=\s*'fs-pg2-v(\d+)'/) || [])[1];
 ok(new Set(htmlVers).size === 1, 'semua referensi aset memakai satu versi ?v=', htmlVers.join(','));
 ok(htmlVers[0] === swVer, '?v= index.html == VERSION sw.js', `html=${htmlVers[0]} sw=${swVer}`);
-ok(Number(swVer) >= 87, 'versi aset sudah dinaikkan ke >= 87', swVer);
+ok(Number(swVer) >= 88, 'versi aset sudah dinaikkan ke >= 88', swVer);
 ok(exists('tests/ui-smoke.test.js'), 'smoke test UI jsdom tersedia sebagai arsip audit');
 ok(exists('docs/AUDIT-MENYELURUH-2026-12-13.md'), 'laporan audit menyeluruh tersedia');
 

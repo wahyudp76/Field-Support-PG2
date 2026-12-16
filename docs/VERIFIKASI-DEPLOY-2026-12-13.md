@@ -144,3 +144,13 @@ Setelah izin `workflows` aktif dan patch Node 24 diterapkan (PR #9), pemilik mem
 **Audit UI:** `tests/ui-smoke.test.js` menjalankan seluruh JS dengan CSV tiruan pada 1440 px & 375 px. 19 cek per viewport: header, 10 tab, filter, sort, pager, multi-select, modal, export, peta, Escape, Sync → **0 error, 0 warning, 11 fetch (10 CSV + 1 snapshot stub), 0 POST**. Tombol tulis-balik hanya dicek keberadaan handler, sengaja tidak diklik. jsdom tidak menghitung layout piksel; audit visual CSS dilakukan statis (breakpoint 720/380/1100/900/600, target sentuh 44 px, tab bisa digeser, `prefers-reduced-motion`).
 
 Regresi: `npm test` → **9 suite / 438 pemeriksaan / 0 gagal**; `git diff --check` bersih. Tidak ada perubahan `Code.gs`, `writeApi.url`, PIN, `Script Properties`, deployment Apps Script, maupun sel spreadsheet. Rincian lengkap: `docs/AUDIT-MENYELURUH-2026-12-13.md`.
+
+---
+
+## 11. Redesain navigasi & tampilan 13-12-2026 (Tahap 7, v88)
+
+Pemilik memilih sidebar desktop + bottom nav HP, tema **light aurora glass**, dan **SVG garis inline**. Strip 10 tab lama dihapus dari HTML/CSS/JS, lalu diganti satu sistem navigasi: sidebar 10 halaman pada desktop, bottom bar 4 halaman utama + **Lainnya** pada layar <=900 px, dan bottom sheet yang tetap memuat semua 10 halaman.
+
+Perubahan ini hanya pada lapisan presentasi: 10 ID view, `switchTab()`, hash URL, shortcut PWA, lazy rendering, filter, chart, handler tulis-balik, cache offline, parser `gviz` CSV, dan `autoRefreshMs:0` dipertahankan. Header, tombol, KPI, pencarian global, riwayat, dan kontrol peta kini memakai sprite SVG inline; tidak ada font ikon/CDN baru maupun emoji pada navigasi/tombol. Versi aset dinaikkan ke **`?v=88` / `fs-pg2-v88`**.
+
+Regresi: `npm test` → **10 suite / 483 pemeriksaan / 0 gagal**; `npm run test:ui` → **36 cek × desktop 1440 px & mobile 375 px / 0 error / 0 warning / 11 fetch / 0 POST**; `git diff --check` bersih. Tidak ada perubahan `Code.gs`, `writeApi.url`, PIN, `Script Properties`, deployment Apps Script, maupun sel spreadsheet produksi. Rincian: `docs/REDESAIN-UI-2026-12-13.md`.
