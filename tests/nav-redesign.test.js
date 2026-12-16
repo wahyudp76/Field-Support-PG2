@@ -1,5 +1,5 @@
 /* =====================================================================
- *  REGRESI REDESAIN NAVIGASI v88 (offline, tanpa jaringan)
+ *  REGRESI REDESAIN NAVIGASI v89 (offline, tanpa jaringan)
  *  Menjaga keputusan desain: sidebar desktop + bottom nav mobile,
  *  10 view lama tetap ada, sprite SVG inline, dan tidak ada emoji/CDN
  *  pada navigasi maupun tombol.
@@ -91,7 +91,7 @@ ok(/prefers-reduced-motion:reduce/.test(css) && /aurora::before/.test(css), 'ani
 ok(/const setBadge/.test(app) && /data-badge=/.test(html), 'badge navigasi tetap diperbarui tanpa ID duplikat');
 const htmlVers = [...new Set([...html.matchAll(/\?v=(\d+)/g)].map(m => m[1]))];
 const swVer = (sw.match(/VERSION\s*=\s*'fs-pg2-v(\d+)'/) || [])[1];
-ok(htmlVers.length === 1 && htmlVers[0] === '88' && swVer === '88', 'aset & service worker naik ke v88', 'html=' + htmlVers.join(',') + ' sw=' + swVer);
+ok(htmlVers.length === 1 && htmlVers[0] === '89' && swVer === '89', 'aset & service worker naik ke v89', 'html=' + htmlVers.join(',') + ' sw=' + swVer);
 
 console.log('\n================ HASIL NAV-REDESAIN: ' + pass + ' lulus, ' + fail + ' gagal ================');
 if (fail) process.exit(1);
