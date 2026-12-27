@@ -115,6 +115,28 @@ const csv = rows => rows.map(r => r.map(c => /[",\n]/.test(String(c)) ? '"' + St
     ok(L.detectDateOrder(['03/12/2026', '29/12/2026']) === 'dmy', 'urutan dmy bila ada 29/12');
   }
 
+  console.log('\n== 7. Timeout body respons & penanda cache Service Worker ==');
+  {
+    const g = makeCtx({}, { s: { name: 'S', endHeader: 'Kode', mustCols: ['Kode'] } });
+    let timeoutMs = 0, clearCount = 0, releaseBody, bodyStarted;
+    const started = new Promise(resolve => { bodyStarted = resolve; });
+    g.setTimeout = (fn, ms) => { timeoutMs = ms; return { fn, ms }; };
+    g.clearTimeout = timer => { if (timer && timer.ms === 20000) clearCount++; };
+    g.fetch = async () => ({
+      ok: true, status: 200,
+      headers: { get: name => name === 'X-FS-Cache' ? 'stale' : null },
+      text: () => { bodyStarted(); return new Promise(resolve => { releaseBody = resolve; }); }
+    });
+    const pending = g.DataLayer.fetchSheet('s');
+    await started;
+    ok(timeoutMs === 20000, 'timeout 20 detik dibuat untuk unduhan');
+    ok(clearCount === 0, 'timeout tetap aktif saat body masih dibaca', clearCount);
+    releaseBody('Kode\nA\n');
+    const s = await pending;
+    ok(clearCount === 1, 'timeout dibersihkan sesudah body selesai', clearCount);
+    ok(s.stale === true && s.rows.length === 1, 'penanda cache stale diteruskan tanpa mengubah parsing CSV');
+  }
+
   console.log(`\n================ HASIL: ${pass} lulus, ${fail} gagal ================`);
   process.exit(fail ? 1 : 0);
 })();

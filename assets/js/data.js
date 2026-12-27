@@ -164,16 +164,19 @@
         const opts = { cache: 'no-store', signal: ctl.signal };
         if (priority) opts.priority = priority;
         const res = await fetch(url, opts);
-        clearTimeout(t);
+        // Pertahankan batas waktu sampai seluruh body selesai dibaca; fetch() saja
+        // hanya menunggu header, sedangkan res.text() dapat macet lebih lama.
         if (res.status === 429 || res.status >= 500) throw new Error('HTTP ' + res.status);
         if (!res.ok) throw Object.assign(new Error('HTTP ' + res.status + ' saat mengambil sheet "' + label + '"'), { fatal: true });
         const text = await res.text();
+        clearTimeout(t);
         if (diagOn()) {
           let bytes = text.length;
           try { bytes = new Blob([text]).size; } catch (_) {}
           diag.rows.push({ label: String(label), bytes: bytes, chars: text.length });
         }
-        return text;
+        const stale = !!(res.headers && res.headers.get && res.headers.get('X-FS-Cache') === 'stale');
+        return { text, stale };
       } catch (e) {
         clearTimeout(t); lastErr = e;
         if (e.fatal) throw e;
@@ -189,10 +192,12 @@
     // Satu sheet fisik bisa dipakai beberapa key (blok tabel berdampingan) → unduh sekali per siklus sinkron
     const url = APP_CONFIG.csvUrl(cfg.name).replace(/&t=\d+$/, '');
     if (!fetchSheet._memo || fetchSheet._memo.url !== url || Date.now() - fetchSheet._memo.at > 5000) fetchSheet._memo = { url, at: Date.now(), p: fetchText(APP_CONFIG.csvUrl(cfg.name), cfg.name) };
-    const text = await fetchSheet._memo.p;
+    const fetched = await fetchSheet._memo.p;
+    const text = fetched && typeof fetched === 'object' ? fetched.text : fetched;
+    const stale = !!(fetched && typeof fetched === 'object' && fetched.stale);
     if (text.trim().startsWith('<')) throw new Error('Spreadsheet belum dibagikan publik (Anyone with the link → Viewer)');
     let raw = parseCSV(text);
-    if (!raw.length) return { key, name: cfg.name, headers: [], rows: [] };
+    if (!raw.length) return { key, name: cfg.name, headers: [], rows: [], stale };
     // Blok tabel: pilih kelompok kolom (dipisah header kosong) yang headernya cocok dengan cfg.block
     if (cfg.block) {
       const hdr = raw[0].map(h => String(h).trim()); const blocks = []; let start = null;
@@ -325,7 +330,7 @@
     }
     const bySheetRow = new Map(rows.map(r => [r._row, r]));
     issues.forEach(x => { const rr = bySheetRow.get(x.row) || rows[x.row - 2] || {}; x.id = (idCol ? rr[idCol] : '') || ''; x.sheet = cfg.name; });
-    return { key, name: cfg.name, headers, rows, issues, meta: { dateOrder, numFmt, compCols, idCol, fetchedAt: Date.now() } };
+    return { key, name: cfg.name, headers, rows, issues, stale, meta: { dateOrder, numFmt, compCols, idCol, fetchedAt: Date.now() } };
   }
 
   /* ---------- Ambil semua sheet paralel ---------- */

@@ -2,7 +2,7 @@
  * - File aplikasi (HTML/CSS/JS): network-first → selalu versi terbaru, fallback cache saat offline
  * - Ikon & library CDN: cache-first (jarang berubah)
  * - Data Google Sheets: network-first, simpan salinan terakhir untuk mode offline */
-const VERSION = 'fs-pg2-v90';
+const VERSION = 'fs-pg2-v91';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './assets/css/style.css', './assets/js/config.js', './assets/js/data.js', './assets/js/app.js', './assets/js/edit.js',
   './assets/icons/favicon.svg', './assets/icons/favicon.ico', './assets/icons/favicon-16.png', './assets/icons/favicon-32.png',
   './assets/icons/apple-touch-icon.png', './assets/icons/icon-72.png', './assets/icons/icon-96.png', './assets/icons/icon-128.png',
@@ -20,8 +20,18 @@ self.addEventListener('fetch', e => {
   // 1) Data spreadsheet → network-first (kunci cache dinormalisasi per sheet, abaikan parameter anti-cache)
   if (url.hostname === 'docs.google.com') {
     const key = url.origin + url.pathname + '?sheet=' + (url.searchParams.get('sheet') || '');
-    e.respondWith(fetch(e.request).then(r => { if (r.ok) caches.open(VERSION + '-data').then(c => c.put(key, r.clone())); return r; })
-      .catch(() => caches.match(key).then(r => r || new Response('', { status: 503, statusText: 'Offline' }))));
+    const staleResponse = r => {
+      const headers = new Headers(r.headers);
+      headers.set('X-FS-Cache', 'stale');
+      headers.delete('content-length');
+      return new Response(r.body, { status: r.status, statusText: r.statusText, headers });
+    };
+    const cachedFallback = () => caches.match(key).then(r => r ? staleResponse(r) : null);
+    e.respondWith(fetch(e.request).then(r => {
+      if (r.ok) caches.open(VERSION + '-data').then(c => c.put(key, r.clone()));
+      if (r.status === 429 || r.status >= 500) return cachedFallback().then(cached => cached || r);
+      return r;
+    }).catch(() => cachedFallback().then(r => r || new Response('', { status: 503, statusText: 'Offline' }))));
     return;
   }
   // 2) Ikon & CDN → cache-first

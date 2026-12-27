@@ -395,7 +395,7 @@
   function tickAge() {
     if (!lastSyncAt || loading) return;
     const m = Math.round((Date.now() - lastSyncAt) / 60000), el = $('syncInfo'), dot = $('syncDot');
-    if (!el || /Gagal|Offline/.test(el.textContent)) return;
+    if (!el || /gagal|offline|cache/i.test(el.textContent)) return;
     const t = new Date(lastSyncAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
     el.textContent = 'Update ' + t + (m >= 1 ? ' · ' + (m < 60 ? m + ' mnt lalu' : Math.floor(m / 60) + ' jam lalu') : '');
     if (!APP_CONFIG.autoRefreshMs) { dot.className = m >= 30 ? 'dot stale' : 'dot'; el.title = m >= 30 ? 'Data sudah ' + m + ' menit — klik ⟳ Sync untuk memuat ulang dari spreadsheet' : 'Sinkron manual (tombol ⟳ Sync) atau saat halaman dibuka'; }
@@ -418,7 +418,7 @@
         if (console.table) console.table(rep.rows);
       }
       onData(d);
-      snap.then(j => { if (j && j.ok && (j.changed || !(RAW.trend && RAW.trend.rows.length))) return DataLayer.fetchSheet('trend').then(t => { if (t && !t.error) { t.stale = false; RAW.trend = t; renderTrendAll(); } }); }).catch(() => {});
+      snap.then(j => { if (j && j.ok && (j.changed || !(RAW.trend && RAW.trend.rows.length))) return DataLayer.fetchSheet('trend').then(t => { if (t && !t.error) { RAW.trend = t; renderTrendAll(); } }); }).catch(() => {});
       if (!onData.failed) { saveCache(d); lastSyncAt = Date.now(); }
       if (manual && !onData.failed) toast('Data berhasil disinkronkan ✔');
       if (!onData.failed) {
@@ -437,13 +437,15 @@
   };
 
   function onData(d) {
-    const errs = [], kept = [];
+    const errs = [], kept = [], staleSheets = new Set();
     // sheet pendamping tanpa tab sendiri (tb_aktwilayah) — diproses lebih dulu agar tersedia saat tab Unit Pendukung dibangun
     ['aktwil', 'bergerak', 'trend', 'log', 'logpompa'].forEach(k => {
       const s = d.sheets[k]; if (!s) return;
       if (s.error && APP_CONFIG.sheets[k].optional) { if (!(RAW[k] && RAW[k].rows.length)) RAW[k] = { key: k, name: s.name, headers: [], rows: [], missing: true }; return; } // sheet log belum dibuat → kosong tanpa peringatan
       if (s.error) { if (!(RAW[k] && RAW[k].rows.length)) { RAW[k] = s; errs.push(s.name + ' (' + k + '): ' + s.error); } else RAW[k].stale = true; return; }
-      s.stale = false; RAW[k] = s;
+      s.stale = !!s.stale;
+      if (s.stale) staleSheets.add(s.name);
+      RAW[k] = s;
     });
     Object.keys(CONFIG).forEach(k => {
       let s = d.sheets[k] || { headers: [], rows: [] };
@@ -451,12 +453,14 @@
         // gagal ambil sheet ini → pertahankan data lama (jangan kosongkan dashboard)
         kept.push(RAW[k].name); RAW[k].stale = true; dirty[k] = true; return;
       }
+      s.stale = !!s.stale;
+      if (s.stale) staleSheets.add(s.name);
       // pre-compute string pencarian per baris (performa)
       s.rows.forEach(r => { r._s = s.headers.map(h => r[h]).join(' \u0001 ').toLowerCase(); });
       if (k === 'sumur') enrichSumur(s);
       // pre-compute ulang string pencarian bila kolom turunan ditambahkan
       if (k === 'sumur') s.rows.forEach(r => { r._s = s.headers.map(h => r[h]).join(' \u0001 ').toLowerCase(); });
-      s.stale = false; RAW[k] = s;
+      RAW[k] = s;
       if (s.error) errs.push(s.name + ': ' + s.error);
       if (!state[k]) state[k] = newState(k);
       setBadge(k, fmt(k === 'sumur' ? s.rows.filter(r => r['Status Catatan'] === 'Aktif').length : s.rows.length));
@@ -470,10 +474,25 @@
     renderOverview();
     if (currentTab !== 'overview') ensureView(currentTab);
     const t = d.generatedAt, allKept = kept.length === Object.keys(CONFIG).length;
-    if (!allKept) { $('syncInfo').textContent = 'Update ' + t.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }); $('ftime').textContent = 'Terakhir sinkron: ' + t.toLocaleString('id-ID'); }
-    if (kept.length || errs.length) {
-      $('syncDot').className = 'dot err'; if (allKept) $('syncInfo').textContent = 'Offline — data terakhir';
-      toast((kept.length ? 'Gagal sinkron ' + kept.join(', ') + ' — menampilkan data terakhir. ' : '') + (errs.length ? 'Gagal dimuat: ' + errs.join(' | ') : ''), true);
+    if (!allKept) {
+      $('syncInfo').textContent = 'Update ' + t.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+      $('ftime').textContent = staleSheets.size ? 'Data dari cache — waktu pembaruan tidak diketahui' : 'Terakhir sinkron: ' + t.toLocaleString('id-ID');
+    }
+    $('syncInfo').title = '';
+    if (kept.length || errs.length || staleSheets.size) {
+      const hasRequestErrors = kept.length || errs.length;
+      const staleNames = [...staleSheets];
+      $('syncDot').className = hasRequestErrors ? 'dot err' : 'dot stale';
+      if (staleNames.length) {
+        const shown = staleNames.slice(0, 5).join(', ') + (staleNames.length > 5 ? ', …' : '');
+        $('syncInfo').textContent = hasRequestErrors ? 'Sinkron gagal — data cache dipakai' : 'Data dari cache — belum terverifikasi';
+        $('syncInfo').title = 'Service Worker memakai data tersimpan untuk: ' + shown + '. Tekan Sync saat tersambung untuk memverifikasi.';
+      } else if (allKept) $('syncInfo').textContent = 'Offline — data terakhir';
+      const messages = [];
+      if (kept.length) messages.push('Gagal sinkron ' + kept.join(', ') + ' — menampilkan data terakhir.');
+      if (errs.length) messages.push('Gagal dimuat: ' + errs.join(' | '));
+      if (staleNames.length) messages.push('Sebagian data berasal dari cache dan belum terverifikasi.');
+      toast(messages.join(' '), true);
       onData.failed = true;
     } else onData.failed = false;
     // Peringatan kolom konfigurasi yang tidak ditemukan (membantu saat header sheet diganti)
@@ -1748,6 +1767,38 @@
         need.forEach(f => { if (!altKey(RAW[k].headers, f)) ISSUES.push({ key: k, sheet: RAW[k].name, row: 1, col: f, value: '(header tidak ada)', level: 'warn', reason: 'Kolom "' + f + '" tidak ditemukan di baris header sheet — filter/chart terkait kosong', suggest: 'Kembalikan nama header menjadi "' + f + '" atau tambahkan sinonimnya di config.js' }); });
       }
     });
+    // Isu status ukur vs volume real: informasikan anomali yang perlu verifikasi lapangan,
+    // tanpa menebak status dan tanpa menulis kembali ke spreadsheet.
+    const S = RAW.sumber;
+    if (S && !S.error) {
+      const hMeasure = altKey(S.headers || [], 'Keterangan Ukur') || 'Keterangan Ukur';
+      const hVolume = altKey(S.headers || [], 'Volume Real Ukur (Overflow Terbuka)') || 'Volume Real Ukur (Overflow Terbuka)';
+      S.rows.forEach(r => {
+        const measure = String(r[hMeasure] || '').trim(), volume = r._num && r._num[hVolume];
+        if (!/^belum\s+ukur$/i.test(measure) || !Number.isFinite(volume) || volume <= 0) return;
+        const row = r._row || r._i + 2;
+        const chk = { level: 'warn', reason: 'Keterangan Ukur "Belum Ukur" tetapi Volume Real bernilai positif (' + volume + ' m³)',
+          suggest: 'Verifikasi catatan ukur dan nilai volume; ubah status hanya setelah dikonfirmasi.' };
+        ISSUES.push({ key: 'sumber', sheet: S.name, row, id: r['Kode Baru'] || '', col: hMeasure, value: r[hMeasure], ...chk });
+        (r._flag || (r._flag = {}))[hMeasure] = { ...chk, _calc: true };
+      });
+    }
+    // Trend bersifat otomatis, tetapi tanggal masa depan dapat membuat KPI "terkini"
+    // tampak melampaui hari ini. Tandai untuk verifikasi; jangan menghapus/mengubah baris.
+    const T = RAW.trend;
+    if (T && !T.error) {
+      const hDate = altKey(T.headers || [], 'Tanggal') || 'Tanggal';
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const todayKey = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
+      T.rows.forEach(r => {
+        const d = tlParseDate(r[hDate]); if (!d) return;
+        d.setHours(0, 0, 0, 0); if (d <= today) return;
+        const row = r._row || r._i + 2, value = r[hDate];
+        ISSUES.push({ key: 'overview', sheet: T.name, row, col: hDate, value, id: value, level: 'warn',
+          reason: 'Tanggal Trend ' + value + ' lebih besar dari tanggal perangkat (' + todayKey + ')',
+          suggest: 'Verifikasi jam/zona waktu Apps Script dan spreadsheet. Jangan ubah tanggal sebelum dikonfirmasi.' });
+      });
+    }
     const order = { error: 0, warn: 1, info: 2 };
     ISSUES.sort((a, b) => order[a.level] - order[b.level] || a.sheet.localeCompare(b.sheet) || a.row - b.row);
     const important = ISSUES.filter(x => x.level !== 'info');
