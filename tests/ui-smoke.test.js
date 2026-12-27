@@ -54,7 +54,7 @@ function fixtures() {
     'Lokasi': '102D', 'Kedekatan Lokasi': '102D', 'Jenis Sumber Air': i % 5 === 0 ? 'Deep Well' : 'Reservoir',
     'Koordinat X': '105,1', 'Koordinat Y': '-4,8', 'Luas Badan Air': '0,45',
     'Tanggal Pengukuran Volume': '19/06/2024', 'Volume Real Ukur (Overflow Terbuka)': '13.610,36',
-    'Volume Potensi Maksimal (Overflow Terbuka)': '13.737,82', 'Keterangan Ukur': ' Ukur ',
+    'Volume Potensi Maksimal (Overflow Terbuka)': '13.737,82', 'Keterangan Ukur': i === 1 ? ' Belum Ukur ' : ' Ukur ',
     'Komoditi': 'nanas', 'Pompa': i % 5 === 0 ? 'Ada Pompa' : 'Lebung', 'Status': 'Aktif', 'Keterangan': ''
   }));
   set('sumber air', sa, saRows);
@@ -86,6 +86,7 @@ function fixtures() {
   const t = H['Trend Terpasang'], tRows = [];
   for (let d = 28; d <= 30; d++) tRows.push(mkRow(t, { 'Tanggal': '2026-11-' + d, 'Total': '88', 'BANANA': '11', 'GUAVA': '8', 'Sumber': 'Rekonstruksi', 'Waktu Catat': '2026-11-30 10:35:00' }));
   for (let d = 1; d <= 13; d++) tRows.push(mkRow(t, { 'Tanggal': '2026-12-' + String(d).padStart(2, '0'), 'Total': '22', 'BANANA': '11', 'GUAVA': '11', 'Sumber': 'Trigger harian', 'Waktu Catat': '2026-12-13 10:39:16' }));
+  tRows.push(mkRow(t, { 'Tanggal': '2099-12-31', 'Total': '22', 'BANANA': '11', 'GUAVA': '11', 'Sumber': 'fixture future-date test', 'Waktu Catat': '2099-12-31 10:39:16' }));
   set('trend terpasang', t, tRows);
   const l = H['Log Perpindahan'];
   set('log perpindahan', l, [1, 2].map(i => mkRow(l, {
@@ -155,7 +156,7 @@ async function run(width) {
     if (opts.method === 'POST') return { ok: true, status: 200, json: async () => ({ ok: false, error: 'stub POST' }), text: async () => '{}', clone() { return this; } };
     let sheet = ''; try { sheet = decodeURIComponent(new URL(u).searchParams.get('sheet') || ''); } catch (_) {}
     const body = FIX[sheet.toLowerCase().trim()] !== undefined ? FIX[sheet.toLowerCase().trim()] : csv(['A'], []);
-    return { ok: true, status: 200, text: async () => body, json: async () => ({}), clone() { return this; } };
+    return { ok: true, status: 200, headers: { get: name => name.toLowerCase() === 'x-fs-cache' && sheet.toLowerCase() === 'sumber air' ? 'stale' : null }, text: async () => body, json: async () => ({}), clone() { return this; } };
   };
   for (const f of ['assets/js/config.js', 'assets/js/data.js', 'assets/js/app.js', 'assets/js/edit.js']) {
     try { window.eval(fs.readFileSync(path.join(ROOT, f), 'utf8')); }
@@ -183,6 +184,9 @@ async function run(width) {
     ok(!window.document.body.classList.contains('nav-more-open'), 'scrim menutup sheet');
   });
   ok(!/Sinkron…/.test($('syncInfo').textContent), 'loadData awal selesai');
+  ok(/cache/i.test($('syncInfo').textContent), 'fallback CSV cache ditandai belum terverifikasi');
+  ok($('syncDot').classList.contains('stale'), 'indikator sinkron menunjukkan data stale');
+  ok(!window.localStorage.getItem('fs_pg2_data_v1'), 'hasil stale tidak disimpan ulang sebagai cache baru');
   ok(fetchLog.length >= 10, '>=10 unduhan CSV tiruan terjadi');
   await safe('rptBtn', () => click($('rptBtn')));
   await safe('report period/mode', () => { const a = window.document.querySelector('#rpt-period button'), b = window.document.querySelector('#rpt-mode button'); if (a) click(a); if (b) click(b); });
@@ -191,7 +195,13 @@ async function run(width) {
   await safe('gsBtn + cari + Enter', () => { click($('gsBtn')); const i = $('gs-q') || window.document.querySelector('#gsModal input'); if (i) { i.value = 'DEM'; dispatch(i, 'input'); i.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); } });
   await safe('closeGlobalSearch', () => window.closeGlobalSearch());
   await safe('exportCSV overview', () => window.exportCSV());
-  await safe('issues open/export/close', () => { window.openIssues && window.openIssues(); window.exportIssues && window.exportIssues(); window.closeIssues && window.closeIssues(); });
+  await safe('issues open/export/close', () => {
+    window.openIssues && window.openIssues();
+    ok([...window.document.querySelectorAll('#issuesBody tr')].some(tr => tr.cells[1]?.textContent === 'Trend Terpasang' && tr.textContent.includes('lebih besar dari tanggal perangkat')), 'tanggal Trend masa depan muncul sebagai peringatan');
+    const sourceIssues = [...window.document.querySelectorAll('#issuesBody tr')].filter(tr => tr.cells[1]?.textContent === 'Sumber Air').map(tr => tr.textContent);
+    ok(sourceIssues.some(text => text.includes('Volume Real bernilai positif')), 'status Belum Ukur dengan volume positif ditandai tanpa koreksi otomatis');
+    window.exportIssues && window.exportIssues(); window.closeIssues && window.closeIssues();
+  });
   await safe('toggleTheme', () => { window.toggleTheme(); window.toggleTheme(); });
   const tabs = [...new Set([...window.document.querySelectorAll('.nav-item')].map(t => t.dataset.tab))];
   for (const t of tabs) {

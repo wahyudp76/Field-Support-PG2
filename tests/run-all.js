@@ -10,6 +10,7 @@ const fs = require('fs');
 
 const suites = [
   ['Lapisan data (parser, normalisasi, validasi sheet)', 'data.test.js'],
+  ['Cache & fallback service worker', 'service-worker.test.js'],
   ['Kontrak sheet (header & kolom KPI)', 'contract.test.js'],
   ['Prioritas unduh sheet (fetch tiruan)', 'fetch-priority.test.js'],
   ['Auto-sync ops-in (aturan & timer)', 'autosync.test.js'],
@@ -18,11 +19,11 @@ const suites = [
   ['Diagnostik payload ops-in (prasyarat 3c)', 'diag.test.js'],
   ['Integritas build (versi, navigasi, aset, sintaks)', 'static.test.js'],
   ['Regresi audit menyeluruh (helper, snapshot, CSS)', 'audit-regression.test.js'],
-  ['Tema PWA & palet grafik v90 (ikon, manifest, chart)', 'theme-assets.test.js'],
+  ['PWA cache & palet grafik v91 (ikon, manifest, chart)', 'theme-assets.test.js'],
   ['Regresi performa UI v90 (scroll, charts, canvas)', 'performance.test.js'],
   ['Redesain navigasi v89 (sidebar, bottom nav, ikon inline)', 'nav-redesign.test.js']
 ];
-// Smoke UI butuh jsdom (npm i). Opsional: 12 suite offline bila dependensi belum ada.
+// Smoke UI butuh jsdom (npm i). Opsional: 13 suite offline bila dependensi belum ada.
 if (fs.existsSync(path.join(__dirname, '..', 'node_modules', 'jsdom'))) {
   suites.push(['Smoke UI & tombol desktop/mobile (jsdom)', 'ui-smoke.test.js']);
 }

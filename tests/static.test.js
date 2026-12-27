@@ -53,7 +53,7 @@ const shell = (sw.match(/const SHELL = \[([\s\S]*?)\];/) || [])[1] || '';
 const shellLocal = [...shell.matchAll(/'(\.\/[^']+)'/g)].map(m => m[1].replace(/^\.\//, ''));
 shellLocal.forEach(f => ok(exists(f) || f === '' || f === 'manifest.webmanifest', 'shell: ' + f));
 manifest.icons.forEach(i => ok(exists(i.src.split('?')[0]), 'ikon manifest: ' + i.src.split('?')[0]));
-ok(manifest.icons.every(i => /\?v=90$/.test(i.src)), 'seluruh URL ikon PWA memakai versi cache-busting v90');
+ok(manifest.icons.every(i => /\?v=91$/.test(i.src)), 'seluruh URL ikon PWA memakai versi cache-busting v91');
 
 console.log('\n== 4. Navigasi, view & shortcut manifest ==');
 const sidebar = (html.match(/<nav class="sidebar"[\s\S]*?<\/nav>/) || [])[0] || '';

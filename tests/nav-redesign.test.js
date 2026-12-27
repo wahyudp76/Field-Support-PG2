@@ -91,7 +91,7 @@ ok(/prefers-reduced-motion:reduce/.test(css) && !/aurora::before|aurora::after/.
 ok(/const setBadge/.test(app) && /data-badge=/.test(html), 'badge navigasi tetap diperbarui tanpa ID duplikat');
 const htmlVers = [...new Set([...html.matchAll(/\?v=(\d+)/g)].map(m => m[1]))];
 const swVer = (sw.match(/VERSION\s*=\s*'fs-pg2-v(\d+)'/) || [])[1];
-ok(htmlVers.length === 1 && htmlVers[0] === '90' && swVer === '90', 'aset & service worker naik ke v90', 'html=' + htmlVers.join(',') + ' sw=' + swVer);
+ok(htmlVers.length === 1 && htmlVers[0] === '91' && swVer === '91', 'aset & service worker naik ke v91', 'html=' + htmlVers.join(',') + ' sw=' + swVer);
 
 console.log('\n================ HASIL NAV-REDESAIN: ' + pass + ' lulus, ' + fail + ' gagal ================');
 if (fail) process.exit(1);

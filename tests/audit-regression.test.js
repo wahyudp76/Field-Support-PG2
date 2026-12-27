@@ -49,6 +49,8 @@ ok(/snapshotTrend\(!!manual, fromCache\)/.test(app), 'fromCache diteruskan ke sn
 ok(/function trendSnapshotUrl\(fromCache\)/.test(app), 'trendSnapshotUrl menerima parameter');
 ok(/APP_CONFIG\.trendSnapshotSrc/.test(app), 'trendSnapshotUrl memakai helper murni');
 ok(!/encodeURIComponent\(window\.__fromCache \? 'buka' : 'sync'\)/.test(app), 'bug src= selalu sync sudah dihapus');
+ok(/lebih besar dari tanggal perangkat/.test(app) && /Verifikasi jam\/zona waktu Apps Script/.test(app), 'tanggal Trend masa depan ditandai tanpa mutasi data');
+ok(/Volume Real bernilai positif/.test(app) && /ubah status hanya setelah dikonfirmasi/.test(app), 'Belum Ukur + volume positif menjadi peringatan, tidak auto-correct');
 ok(/const NUM_PAGE_SIZES = PAGE_SIZES\.filter/.test(app), 'daftar ukuran halaman numerik tersedia');
 ok(/const pageSizeFromStorage = \(\) => APP_CONFIG\.pageSizeFromStorage/.test(app), 'pembacaan localStorage disanitasi');
 ok(/size: pageSizeFromStorage\(\)/.test(app), 'state awal memakai ukuran tersanitasi');
